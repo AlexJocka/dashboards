@@ -18,6 +18,7 @@ app.secret_key = os.environ.get("DASHBOARDS_SECRET_KEY") or token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 DEMO_FILE = Path(__file__).parent / "examples" / "Зафарова_демо.xlsx"
 PERSONNEL_FILE = Path(__file__).parent / "examples" / "10. УРП Движение персонала в возрасте до 35 лет.xlsx"
+YOUTH_DEMO_FILE = Path(__file__).parent / "examples" / "Шиголина_демо.xlsx"
 app.config["MAX_CONTENT_LENGTH"] = 210 * 1024 * 1024
 MAX_FILES = 20
 MAX_FILE_SIZE = 10 * 1024 * 1024
@@ -48,13 +49,15 @@ def index():
                 session["report_key"] = report_store.save(results)
                 if any(result["profile"].code == "F10" for result in results):
                     return redirect(url_for("personnel"))
+                if any(result["profile"].code == "F09" for result in results):
+                    return redirect(url_for("youth"))
                 return redirect(url_for("dashboards"))
     return render_template("index.html", profiles=PROFILES, results=results, page_error=page_error)
 
 
 @app.route("/dashboards")
 def dashboards():
-    reports = [report for report in current_reports() if report["code"] != "F10"]
+    reports = [report for report in current_reports() if report["code"] not in ("F09", "F10")]
     return render_template("dashboards.html", reports=reports, active="students")
 
 
@@ -64,6 +67,7 @@ def current_reports():
                 "title": r["profile"].title, "demo": r.get("demo", False),
                 "students": r.get("students"), "chart": r.get("chart"),
                 "personnel": r.get("personnel"),
+                "youth": r.get("youth"),
                 "sheets": r["sheets"], "warnings": r["warnings"]} for r in results]
 
 
@@ -105,6 +109,24 @@ def personnel():
 @app.get("/demo/download")
 def download_demo():
     return send_file(DEMO_FILE, as_attachment=True, download_name=DEMO_FILE.name)
+
+
+@app.get("/youth")
+def youth():
+    reports = [report for report in current_reports() if report["code"] == "F09"]
+    return render_template("youth.html", reports=reports, active="youth")
+
+
+@app.post("/youth/demo")
+def youth_demo():
+    result = analyze_file(YOUTH_DEMO_FILE.name, YOUTH_DEMO_FILE.read_bytes())
+    session["report_key"] = report_store.save([result])
+    return redirect(url_for("youth"))
+
+
+@app.get("/youth/demo/download")
+def download_youth_demo():
+    return send_file(YOUTH_DEMO_FILE, as_attachment=True, download_name=YOUTH_DEMO_FILE.name)
 
 
 @app.errorhandler(413)
