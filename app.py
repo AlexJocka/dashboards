@@ -1,5 +1,6 @@
 """Локальный черновик обработки Excel-отчётов."""
 
+from functools import lru_cache
 from zipfile import BadZipFile
 from pathlib import Path
 import os
@@ -17,6 +18,7 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("DASHBOARDS_SECRET_KEY") or token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 DEMO_FILE = Path(__file__).parent / "examples" / "Зафарова_демо.xlsx"
+TRAINING_DEMO_FILE = DEMO_FILE.with_name("Обучение_демо.xlsx")
 app.config["MAX_CONTENT_LENGTH"] = 210 * 1024 * 1024
 MAX_FILES = 20
 MAX_FILE_SIZE = 10 * 1024 * 1024
@@ -44,6 +46,7 @@ def index():
                 except (ValueError, InvalidFileException, BadZipFile, OSError, KeyError):
                     results.append({"filename": file.filename, "error": "Не удалось прочитать файл. Проверьте, что это исправная книга .xlsx."})
             if results and all(result.get("profile") and result["profile"].code != "FEX" for result in results):
+                session.pop("demo_mode", None)
                 session["report_key"] = report_store.save(results)
                 return redirect(url_for("dashboards"))
     return render_template("index.html", profiles=PROFILES, results=results, page_error=page_error)
@@ -55,7 +58,9 @@ def dashboards():
 
 
 def current_reports():
-    results = report_store.get(session.get("report_key"))
+    results = [] if session.get("demo_mode") else report_store.get(session.get("report_key"))
+    if not results:
+        results = demo_reports()
     return [{"filename": r["filename"], "code": r["profile"].code,
                 "title": r["profile"].title, "demo": r.get("demo", False),
                 "students": r.get("students"), "chart": r.get("chart"),
@@ -66,7 +71,8 @@ def current_reports():
 @app.get("/summary")
 def summary():
     reports = current_reports()
-    return render_template("summary.html", reports=reports, active="summary",
+    chart_form = request.args.get("chart_form", "")
+    return render_template("summary.html", reports=reports, active="summary", chart_form=chart_form,
                            warning_count=sum(len(r["warnings"]) for r in reports))
 
 
@@ -83,9 +89,21 @@ def quality():
 
 @app.post("/demo")
 def demo():
-    result = analyze_file(DEMO_FILE.name, DEMO_FILE.read_bytes())
-    session["report_key"] = report_store.save([result])
+    session["demo_mode"] = True
     return redirect(url_for("dashboards"))
+
+
+@lru_cache(maxsize=1)
+def demo_reports():
+    return (
+        analyze_file(DEMO_FILE.name, DEMO_FILE.read_bytes(), "F02A"),
+        analyze_file(TRAINING_DEMO_FILE.name, TRAINING_DEMO_FILE.read_bytes()),
+    )
+
+
+@app.get("/demo/training/download")
+def download_training_demo():
+    return send_file(TRAINING_DEMO_FILE, as_attachment=True)
 
 
 @app.get("/demo/download")

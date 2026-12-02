@@ -56,10 +56,19 @@ class DraftTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.location, "/dashboards")
 
-    def test_dashboards_without_report_offers_demo(self):
-        response = app.test_client().get("/dashboards")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("Открыть демо-дашборд".encode(), response.data)
+    def test_all_tabs_open_with_demo_without_upload(self):
+        client = app.test_client()
+        for path, names in {
+            "/dashboards": ("Зафарова_демо.xlsx",),
+            "/training": ("Обучение_демо.xlsx",),
+            "/summary": ("Зафарова_демо.xlsx", "Обучение_демо.xlsx"),
+            "/data-quality": ("Зафарова_демо.xlsx", "Обучение_демо.xlsx"),
+        }.items():
+            with self.subTest(path=path):
+                response = client.get(path)
+                self.assertEqual(response.status_code, 200)
+                for name in names:
+                    self.assertIn(name.encode(), response.data)
 
     def test_bad_file_is_reported(self):
         client = app.test_client()
