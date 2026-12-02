@@ -40,15 +40,96 @@ function fillOptions(id, values, placeholder, selected) {
   select.value = values.includes(selected) ? selected : '';
 }
 
-function barGroup(name, series, max, annotation = '') {
-  const bars = series.map(([label, value, kind]) => {
-    const width = Math.max(0, (value ?? 0) / max * 100);
-    return `<div class="bar-line" aria-label="${label}: ${fmt(value)}">
-      <div class="bar-track" aria-hidden="true"><div class="bar ${kind}" style="width:${width}%"></div></div>
-      <span class="bar-value" title="${label}: ${fmt(value)}">${fmt(value)}</span>
-    </div>`;
+function bindChartPoints(container, selector, render) {
+  const targets = [...container.querySelectorAll(selector)];
+  let selected = null;
+  let preview = null;
+  const refresh = () => {
+    for (const target of targets) {
+      const active = target.dataset.point === (preview ?? selected);
+      target.classList.toggle('is-active', active);
+      if (target.matches('button')) {
+        target.setAttribute('aria-pressed', String(target.dataset.point === selected));
+      }
+    }
+    render(preview ?? selected);
+  };
+  for (const target of targets) {
+    const point = target.dataset.point;
+    target.addEventListener('pointerenter', event => {
+      if (event.pointerType === 'touch') return;
+      preview = point;
+      refresh();
+    });
+    target.addEventListener('pointerleave', () => { preview = null; refresh(); });
+    target.addEventListener('focus', () => {
+      if (target.matches(':focus-visible')) { preview = point; refresh(); }
+    });
+    target.addEventListener('blur', () => { preview = null; refresh(); });
+    target.addEventListener('click', () => {
+      selected = selected === point ? null : point;
+      preview = null;
+      refresh();
+    });
+  }
+  container.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    selected = null;
+    preview = null;
+    refresh();
+  });
+}
+
+function columnScale(values) {
+  const lower = Math.min(0, ...values);
+  const upper = Math.max(0, ...values);
+  const interval = (upper - lower || 4) / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(interval));
+  const step = ([1, 2, 2.5, 5, 10].find(factor => factor * magnitude >= interval) || 10) * magnitude;
+  const min = Math.floor(lower / step);
+  const max = Math.max(min + 1, Math.ceil(upper / step));
+  const percent = value => (max - value / step) / (max - min) * 100;
+  const ticks = Array.from({length: max - min + 1}, (_, index) => (max - index) * step);
+  return {percent, ticks};
+}
+
+function renderColumns(container, groups, scaleValues) {
+  if (!groups.length) {
+    container.innerHTML = '<div class="empty-chart">Нет данных по выбранным фильтрам</div>';
+    return;
+  }
+  const {percent, ticks} = columnScale(scaleValues);
+  const zero = percent(0);
+  const points = [];
+  const columns = groups.map(({name, series}) => {
+    const bars = series.map(([label, value, kind]) => {
+      const index = points.push({name, label, value}) - 1;
+      const description = `${name}, ${label}: ${value === null ? 'нет значения' : fmt(value)}`;
+      const position = percent(value ?? 0);
+      const top = Math.min(position, zero);
+      const height = Math.abs(position - zero);
+      return `<button type="button" class="column-button ${kind}" data-point="${index}" aria-pressed="false"
+        aria-label="${escapeHtml(description)}" style="--column-top:${top}%;--column-height:${height}%">
+        <span class="column-shape ${value === null ? 'is-missing' : ''}"></span></button>`;
+    }).join('');
+    return `<div class="column-group"><div class="column-series">${bars}</div><span class="column-label" title="${escapeHtml(name)}">${escapeHtml(name)}</span></div>`;
   }).join('');
-  return `<div class="bar-group"><div class="bar-heading"><span class="bar-name">${escapeHtml(name)}</span><small>${annotation}</small></div>${bars}</div>`;
+  const axis = ticks.map(value => `<span style="top:${percent(value)}%">${fmt(value)}</span>`).join('');
+  const lines = ticks.map(value => `<i class="${value === 0 ? 'is-zero' : ''}" style="top:${percent(value)}%"></i>`).join('');
+  const hint = 'Выберите столбец, чтобы увидеть значение.';
+  container.innerHTML = `<div class="column-chart">
+    <div class="column-axis" aria-hidden="true">${axis}</div>
+    <div class="column-scroll" tabindex="0" role="region" aria-label="Столбцы диаграммы">
+      <div class="column-plot"><div class="column-grid" aria-hidden="true">${lines}</div>${columns}</div>
+    </div>
+  </div><p class="column-readout" aria-live="polite">${hint}</p>`;
+  const readout = container.querySelector('.column-readout');
+  bindChartPoints(container.firstElementChild, '.column-button', index => {
+    const point = index === null ? null : points[Number(index)];
+    readout.textContent = point
+      ? `${point.name} · ${point.label}: ${point.value === null ? 'нет значения' : fmt(point.value)}`
+      : hint;
+  });
 }
 
 function renderTraining() {
@@ -58,12 +139,10 @@ function renderTraining() {
     return;
   }
   const month = $('training-month').value;
-  const max = Math.max(1, ...chart.values);
-  $('training-chart').innerHTML = chart.labels.map((name, index) => {
-    return !month || month === name
-      ? barGroup(name, [['Обучено', chart.values[index], 'trained']], max)
-      : '';
-  }).join('');
+  const groups = chart.labels.map((name, index) => ({
+    name, series: [['Завершили обучение', chart.values[index], 'trained']],
+  })).filter(group => !month || month === group.name);
+  renderColumns($('training-chart'), groups, chart.values);
 }
 
 function renderComparison() {
@@ -78,12 +157,10 @@ function renderComparison() {
     name, plan: sum(rows, 'plan'), contracts: sum(rows, 'contracts'),
   })).sort((a, b) => (b.contracts ?? 0) - (a.contracts ?? 0) || a.name.localeCompare(b.name, 'ru'));
   const visible = groups.slice(0, Number($('comparison-limit').value) || groups.length);
-  const max = Math.max(1, ...visible.flatMap(({plan, contracts}) => [plan ?? 0, contracts ?? 0]));
   $('university-count').textContent = `Показано ${visible.length} из ${groups.length} организаций`;
-  $('comparison-chart').innerHTML = visible.map(({name, plan, contracts}) => {
-    const ratio = plan > 0 && contracts !== null ? fmt(contracts / plan * 100) + '% плана' : '';
-    return barGroup(name, [['План приёма', plan, 'plan'], ['Договоры', contracts, 'contracts']], max, ratio);
-  }).join('') || '<div class="empty-chart">Нет данных по выбранным фильтрам</div>';
+  renderColumns($('comparison-chart'), visible.map(({name, plan, contracts}) => ({
+    name, series: [['План приёма', plan, 'plan'], ['Договоры', contracts, 'contracts']],
+  })), visible.flatMap(({plan, contracts}) => [plan ?? 0, contracts ?? 0]));
 }
 
 function render(){
@@ -121,7 +198,7 @@ function renderStatus() {
   const segments = hasSegments ? statuses.map(([label, value, color], index) => {
     if (value <= 0) return '';
     const length = value / contracts * 100;
-    const segment = `<circle class="donut-segment" data-status="${index}" cx="80" cy="80" r="63" pathLength="100"
+    const segment = `<circle class="donut-segment" data-point="${index}" cx="80" cy="80" r="63" pathLength="100"
       fill="none" stroke="${color}" stroke-width="23" stroke-dasharray="${length} ${100 - length}" stroke-dashoffset="${-offset}">
       <title>${label}: ${fmt(value)} · ${fmt(length)}%</title></circle>`;
     offset += length;
@@ -132,30 +209,25 @@ function renderStatus() {
     const description = `<span class="status-label"><i style="--color:${color}"></i>${label}</span>
       <span class="status-values"><strong>${fmt(value)}</strong><small>${hasSegments ? fmt(value / contracts * 100) + '%' : '–'}</small></span>`;
     return interactive
-      ? `<button type="button" class="status-row" data-status="${index}" aria-pressed="false">${description}</button>`
+      ? `<button type="button" class="status-row" data-point="${index}" aria-pressed="false">${description}</button>`
       : `<div class="status-row">${description}</div>`;
   }).join('');
-  $('status-chart').innerHTML = `<div class="donut-wrap">
+  $('status-chart').innerHTML = `<div class="donut-controls"><div class="donut-wrap">
     <svg viewBox="0 0 160 160" aria-hidden="true"><circle cx="80" cy="80" r="63" fill="none" stroke="#e8ecf1" stroke-width="23"/>${segments}</svg>
-    <div class="donut-center" aria-live="polite"><strong id="donut-value">${fmt(contracts)}</strong><span id="donut-label">всего договоров</span></div>
-  </div><div class="status-legend">${legend}</div>` +
+    <div class="donut-center" aria-live="polite"><strong id="donut-value">${fmt(contracts)}</strong><span id="donut-label">всего договоров</span><span id="donut-share"></span></div>
+  </div><div class="status-legend">${legend}</div></div>` +
   (!rows.length ? '<p class="empty-chart">Нет данных по выбранным фильтрам</p>'
     : !valid ? '<p class="notice">Для расчёта долей нужны полные и согласованные значения. Показаны доступные суммы.</p>' : '');
 
-  let selected = null;
-  const targets = $('status-chart').querySelectorAll('[data-status]');
-  targets.forEach(target => target.addEventListener('click', () => {
-    const index = Number(target.dataset.status);
-    selected = selected === index ? null : index;
-    targets.forEach(element => {
-      const match = Number(element.dataset.status) === selected;
-      element.classList.toggle('is-muted', selected !== null && !match);
-      if (element.matches('button')) element.setAttribute('aria-pressed', String(match));
-    });
-    const [label, value] = selected === null ? ['всего договоров', contracts] : statuses[selected];
+  const plot = $('status-chart');
+  const wrap = plot.querySelector('.donut-wrap');
+  bindChartPoints(plot.firstElementChild, '[data-point]', index => {
+    const [label, value] = index === null ? ['всего договоров', contracts] : statuses[Number(index)];
     $('donut-value').textContent = fmt(value);
     $('donut-label').textContent = label;
-  }));
+    $('donut-share').textContent = index === null ? '' : fmt(value / contracts * 100) + '%';
+    wrap.classList.toggle('has-active', index !== null);
+  });
 }
 
 function exportCsv(){
