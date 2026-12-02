@@ -31,7 +31,14 @@
 .legend i, .status-label i { display: inline-block; flex: none; width: 14px; height: 14px; margin-right: 8px; border-radius: 2px; background: var(--color); }
 .legend .plan, .column-button.plan { --color: var(--chart-plan); }
 .legend .contracts, .column-button.contracts { --color: var(--chart-contracts); }
-.column-button.trained { --color: var(--chart-trained); }
+.column-button.trained, .column-button.course-1, .legend .course-1 { --color: var(--chart-trained); }
+.column-button.course-2, .legend .course-2 { --color: #057cbe; }
+.column-button.course-3, .legend .course-3 { --color: #997019; }
+#training-chart .column-group { flex-basis: 152px; width: 152px; }
+#training-chart .column-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+#training-chart .column-readout { flex: 1 1 200px; margin-top: 0; }
+.column-total { flex: 1 0 100%; padding: 9px 12px; background: #d3efde; color: #10432b; font-size: 16px; font-weight: 700; }
+.column-button[role="img"] { cursor: default; }
 
 .column-chart { --plot-height: 240px; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px; padding-top: 12px; }
 .column-axis { display: grid; position: relative; height: var(--plot-height); font-size: 14px; font-variant-numeric: tabular-nums; color: var(--odk-muted); }

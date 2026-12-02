@@ -6,13 +6,13 @@ from reports.f01_otchet_po_obucheniyu_shpm import analyze_shpm
 from analyzer import analyze_file
 
 
-def sample():
+def sample(months=('июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь')):
     w = Workbook()
     s = w.active
     s['A3'] = 'Отчет по обучению работников в рамках программы «Школа производственного мастерства»'
     s['C8'] = 'Программа обучения'
     s['E8'] = 'Фактически обученные'
-    for i, month in enumerate(('июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь')):
+    for i, month in enumerate(months):
         row = 10 + i * 3
         s.cell(row, 2, month)
         for offset, program in enumerate(('Базовый курс', 'Продвинутый курс', 'Периодический курс')):
@@ -41,6 +41,22 @@ class Tests(unittest.TestCase):
         result = analyze_file('report.xlsx', stream.getvalue(), 'F01')
         self.assertEqual(result['chart'], {'labels': ['июнь'], 'values': [7]})
         self.assertEqual(result['analytics']['report_id'], 'F01')
+
+    def test_full_year_preserves_course_values(self):
+        months = ('январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
+                  'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь')
+        workbook = sample(months)
+        workbook.active['E10'] = 5
+        workbook.active['E11'] = 0
+        workbook.active['E12'] = 8
+        workbook.active['E45'] = 9
+        output = analyze_shpm(workbook)
+        self.assertEqual(output['charts'][0]['labels'], list(months))
+        self.assertEqual(output['charts'][0]['series'][0]['values'], [13] + [None] * 10 + [9])
+        records = output['tables'][0]['rows']
+        self.assertEqual(len(records), 36)
+        self.assertEqual([row['completed'] for row in records[:4]], [5, 0, 8, None])
+        self.assertEqual(output['data_quality']['total_numeric_cells'], 108)
 
     def test_bad_template(self):
         w = sample()

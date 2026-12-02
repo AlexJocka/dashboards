@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const fmt = v => v === null ? '-' : new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 1}).format(v);
 const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sum = (rows,key) => {const values=rows.map(r=>r[key]).filter(v=>typeof v === 'number');return values.length ? values.reduce((a,b)=>a+b,0) : null;};
-let current, filtered = [];
+let current, filtered = [], trainingGroups = [];
 const filters = [['year-filter','year','Все годы'],['university-filter','university','Все организации'],['program-filter','program','Все программы']];
 
 function loadReport() {
@@ -18,8 +18,11 @@ function loadReport() {
   $('filters').hidden=!students;
   $('other-content').hidden=students;
   if(!students){
-    $('training-controls').hidden = !current.chart;
-    fillOptions('training-month', current.chart?.labels || [], 'Все месяцы', '');
+    trainingGroups = getTrainingGroups(current);
+    const hasPrograms = Boolean(current.analytics);
+    $('training-course-legend').hidden = !hasPrograms;
+    $('training-controls').hidden = !trainingGroups.some(group => group.series.some(([, value]) => value !== null));
+    fillOptions('training-month', trainingGroups.map(group => group.name), 'Все месяцы', '');
     renderTraining();
     return;
   }
@@ -40,19 +43,19 @@ function fillOptions(id, values, placeholder, selected) {
   select.value = values.includes(selected) ? selected : '';
 }
 
-function bindChartPoints(container, selector, render) {
+function bindChartPoints(container, selector, render, {multiple = false, reset = null} = {}) {
   const targets = [...container.querySelectorAll(selector)];
-  let selected = null;
+  const selected = new Set();
   let preview = null;
   const refresh = () => {
     for (const target of targets) {
-      const active = target.dataset.point === (preview ?? selected);
+      const active = target.dataset.point === (preview ?? (multiple ? null : selected.values().next().value));
       target.classList.toggle('is-active', active);
       if (target.matches('button')) {
-        target.setAttribute('aria-pressed', String(target.dataset.point === selected));
+        target.setAttribute('aria-pressed', String(selected.has(target.dataset.point)));
       }
     }
-    render(preview ?? selected);
+    render(preview ?? selected.values().next().value ?? null, [...selected]);
   };
   for (const target of targets) {
     const point = target.dataset.point;
@@ -67,16 +70,24 @@ function bindChartPoints(container, selector, render) {
     });
     target.addEventListener('blur', () => { preview = null; refresh(); });
     target.addEventListener('click', () => {
-      selected = selected === point ? null : point;
+      if (selected.has(point)) {
+        selected.delete(point);
+      } else {
+        if (!multiple) selected.clear();
+        selected.add(point);
+      }
       preview = null;
       refresh();
     });
   }
-  container.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
-    selected = null;
+  const clear = () => {
+    selected.clear();
     preview = null;
     refresh();
+  };
+  reset?.addEventListener('click', clear);
+  container.addEventListener('keydown', event => {
+    if (event.key === 'Escape') clear();
   });
 }
 
@@ -93,7 +104,7 @@ function columnScale(values) {
   return {percent, ticks};
 }
 
-function renderColumns(container, groups, scaleValues) {
+function renderColumns(container, groups, scaleValues, {multiple = false} = {}) {
   if (!groups.length) {
     container.innerHTML = '<div class="empty-chart">Нет данных по выбранным фильтрам</div>';
     return;
@@ -108,41 +119,69 @@ function renderColumns(container, groups, scaleValues) {
       const position = percent(value ?? 0);
       const top = Math.min(position, zero);
       const height = Math.abs(position - zero);
-      return `<button type="button" class="column-button ${kind}" data-point="${index}" aria-pressed="false"
-        aria-label="${escapeHtml(description)}" style="--column-top:${top}%;--column-height:${height}%">
-        <span class="column-shape ${value === null ? 'is-missing' : ''}"></span></button>`;
+      const shape = `<span class="column-shape ${value === null ? 'is-missing' : ''}"></span>`;
+      const attrs = `class="column-button ${kind}" style="--column-top:${top}%;--column-height:${height}%"`;
+      if (multiple && value === null) return `<span role="img" aria-label="${escapeHtml(description)}" ${attrs}>${shape}</span>`;
+      return `<button type="button" ${attrs} data-point="${index}" aria-pressed="false"
+        aria-label="${escapeHtml(description)}">${shape}</button>`;
     }).join('');
     return `<div class="column-group"><div class="column-series">${bars}</div><span class="column-label" title="${escapeHtml(name)}">${escapeHtml(name)}</span></div>`;
   }).join('');
   const axis = ticks.map(value => `<span style="top:${percent(value)}%">${fmt(value)}</span>`).join('');
   const lines = ticks.map(value => `<i class="${value === 0 ? 'is-zero' : ''}" style="top:${percent(value)}%"></i>`).join('');
-  const hint = 'Выберите столбец, чтобы увидеть значение.';
-  container.innerHTML = `<div class="column-chart">
+  const hint = multiple ? 'Выберите один или несколько столбцов, чтобы увидеть сумму.' : 'Выберите столбец, чтобы увидеть значение.';
+  container.innerHTML = `<div class="column-widget"><div class="column-chart">
     <div class="column-axis" aria-hidden="true">${axis}</div>
     <div class="column-scroll" tabindex="0" role="region" aria-label="Столбцы диаграммы">
       <div class="column-plot"><div class="column-grid" aria-hidden="true">${lines}</div>${columns}</div>
     </div>
-  </div><p class="column-readout" aria-live="polite">${hint}</p>`;
+  </div><div class="column-summary">
+    <p class="column-total" aria-live="polite" hidden></p>
+    <p class="column-readout" aria-live="polite">${hint}</p>
+    ${multiple ? '<button type="button" class="button column-reset">Сбросить выбор</button>' : ''}
+  </div></div>`;
   const readout = container.querySelector('.column-readout');
-  bindChartPoints(container.firstElementChild, '.column-button', index => {
+  const total = container.querySelector('.column-total');
+  bindChartPoints(container.firstElementChild, 'button.column-button', (index, selected) => {
     const point = index === null ? null : points[Number(index)];
+    const selection = multiple && selected.length > 0;
+    total.hidden = !selection;
+    total.textContent = selection
+      ? `Сумма по выбранным столбцам: ${fmt(selected.reduce((count, key) => count + points[Number(key)].value, 0))} чел. (${selected.length} выбрано)`
+      : '';
     readout.textContent = point
       ? `${point.name} · ${point.label}: ${point.value === null ? 'нет значения' : fmt(point.value)}`
       : hint;
-  });
+  }, {multiple, reset: container.querySelector('.column-reset')});
+}
+
+function getTrainingGroups(report) {
+  const chart = report.chart;
+  const details = report.analytics?.tables.find(table => table.id === 'detail')?.rows;
+  if (!details) {
+    return chart ? chart.labels.map((name, index) => ({
+      name, series: [['Завершили обучение', chart.values[index], 'trained']],
+    })) : [];
+  }
+  const groups = new Map();
+  for (const {month, program, completed} of details) {
+    if (!groups.has(month)) groups.set(month, []);
+    const series = groups.get(month);
+    series.push([program, completed, `course-${series.length + 1}`]);
+  }
+  return Array.from(groups, ([name, series]) => ({name, series}));
 }
 
 function renderTraining() {
-  const chart = current.chart;
-  if (!chart) {
-    $('training-chart').innerHTML = '<div class="empty-chart">В отчёте нет данных для графика.</div>';
+  const container = $('training-chart');
+  const values = trainingGroups.flatMap(group => group.series.map(([, value]) => value)).filter(value => value !== null);
+  if (!values.length) {
+    container.innerHTML = '<div class="empty-chart">В отчёте нет данных о завершивших обучение.</div>';
     return;
   }
   const month = $('training-month').value;
-  const groups = chart.labels.map((name, index) => ({
-    name, series: [['Завершили обучение', chart.values[index], 'trained']],
-  })).filter(group => !month || month === group.name);
-  renderColumns($('training-chart'), groups, chart.values);
+  const groups = trainingGroups.filter(group => !month || month === group.name);
+  renderColumns(container, groups, values, {multiple: true});
 }
 
 function renderComparison() {
