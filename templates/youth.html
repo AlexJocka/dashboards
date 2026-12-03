@@ -2,6 +2,7 @@
 {% block title %}Работа с молодёжью · ОДК{% endblock %}
 {% block scripts %}
 <link rel="stylesheet" href="{{ url_for('static', filename='youth.css') }}">
+<script src="{{ url_for('static', filename='dashboard-ui.js') }}" defer></script>
 <script src="{{ url_for('static', filename='youth.js') }}" defer></script>
 {% endblock %}
 {% block content %}
@@ -12,10 +13,7 @@
 
 </header>
 {% if reports %}
-<section class="source-panel" aria-label="Источник данных">
-  <div class="source-info"><label class="visually-hidden" for="report-select">Отчёт</label><select id="report-select">{% for report in reports %}<option value="{{ loop.index0 }}">{{ report.filename }}</option>{% endfor %}</select></div>
-  <span class="demo-tag" id="demo-tag" hidden>Демонстрационные данные</span>
-</section>
+{% include 'report_source.html' %}
 <div id="warnings" role="status"></div>
 <section class="filters youth-filters" aria-label="Фильтры мероприятий">
   <label>Год по плану<select id="year-filter" class="filter-select"><option value="">Все годы</option></select></label>
@@ -36,7 +34,7 @@
     <div id="participants-chart"></div>
   </section>
 </div>
-<section class="panel">
+<section class="panel youth-reason-panel">
   <header class="panel-heading youth-reason-heading"><div><h2>Причины отклонений</h2><p>Частота одинаковых формулировок в выбранных строках. Свободный текст не классифицируется.</p></div><label>Показатель<select id="reason-filter" class="filter-select"><option value="">Все отклонения</option><option value="timing_reason">Сроки</option><option value="budget_reason">Бюджет</option><option value="participants_reason">Участники</option></select></label></header>
   <div id="reason-chart"></div>
 </section>
