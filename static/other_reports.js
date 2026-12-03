@@ -61,13 +61,10 @@ function renderChart(chart) {
 function renderReport(report) {
   const {charts = [], note = ''} = report.additional ?? {};
   $('demo-tag').hidden = !report.demo;
-  $('other-report-title').textContent = report.title;
   $('other-report-note').textContent = note;
   $('other-report-note').hidden = !note;
   $('warnings').replaceChildren(...report.warnings.map(value => element('p', value, 'notice')));
   $('other-report-charts').replaceChildren(...charts.map(renderChart));
-  const download = $('other-demo-download');
-  download.href = download.dataset.path.replace('FORM_CODE', report.code);
 }
 
 if (reports.length) DashboardUI.bindReportPicker(reports, renderReport);

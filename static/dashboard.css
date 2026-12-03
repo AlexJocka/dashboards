@@ -116,8 +116,6 @@ footer a { color: var(--odk-accent-ink); text-underline-offset: 3px; }
   .header-upload { padding: 0 12px; min-height: 36px; font: var(--text-caption); margin-left: 0; }
   .system-name__title { font-size: 13px; }
   .system-name__subtitle { font-size: 11px; }
-  .nav-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .nav-link { white-space: normal; }
   .source-panel { padding: 16px; flex-wrap: wrap; }
   .source-info { flex-basis: 100%; }
   .filters label { flex-basis: 100%; }
