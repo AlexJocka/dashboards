@@ -123,10 +123,16 @@ def headers(workbook, width, clues):
                 break
 
 
-class ReportCharts:
+class ReportData:
     def __init__(self, definitions):
         self.definitions = definitions
         self.values = [dict() for _ in definitions]
+        self.tables = []
+
+    def table(self, title, *columns):
+        rows = []
+        self.tables.append({"title": title, "columns": columns, "rows": rows})
+        return rows.append
 
     def add(self, chart, name, *values):
         if not name or all(value is None for value in values):
@@ -150,14 +156,20 @@ class ReportCharts:
 
 
 def monthly_students(workbook, charts):
+    add_row = charts.table("Контингент и движение студентов", "Вуз", "Год набора", "Вид обучения",
+                           "Договоры", "На начало месяца", "На конец месяца", "Ушли в академотпуск",
+                           "Отчислены", "Расторгнуты", "План трудоустройства", "Трудоустроены")
     found = False
     for sheet, index, _ in headers(workbook, 23, {7: "образовательной организации", 14: "контингент студентов", 15: "контингент студентов"}):
         found = True
         for row in read_rows(sheet, index + 3, 23):
             university = label(row[7])
             if university and not footer(*row[:8]):
-                charts.add(0, university, number(row[14]), number(row[15]))
-                charts.add(1, university, number(row[21]), number(row[22]))
+                counts = [number(row[column]) for column in (11, 14, 15, 16, 17, 20, 21, 22)]
+                if any(value is not None for value in counts):
+                    add_row([university, text(row[3]) or None, label(row[5]) or None, *counts])
+                charts.add(0, university, counts[1], counts[2])
+                charts.add(1, university, counts[-2], counts[-1])
     return found
 
 
@@ -166,46 +178,78 @@ def student_register(workbook, charts, code):
     university = 4 if tracked else 3
     segment = 8 if tracked else 11
     clues = {university: "образовательн", 10: "студента", segment: "программы" if tracked else "статус студента"}
+    add_row = charts.table("Записи реестра без ФИО", "Вуз", "Год набора", "Программа" if tracked else "Статус", "Записей")
+    counts = {}
     found = False
     for sheet, index, _ in headers(workbook, 12, clues):
         found = True
         for row in read_rows(sheet, index + (2 if tracked else 3), 12):
             if label(row[10]) and not footer(*row[:2]):
-                charts.add(0, label(row[university]) or "Вуз не указан", 1)
-                charts.add(1, label(row[segment]) or "Не указано", 1)
+                school = label(row[university]) or "Вуз не указан"
+                category = label(row[segment]) or "Не указано"
+                key = (school, text(row[1 if tracked else 5]) or None, category)
+                counts[key] = counts.get(key, 0) + 1
+                charts.add(0, school, 1)
+                charts.add(1, category, 1)
+    for key, count in counts.items():
+        add_row([*key, count])
     return found
 
 
 def engineering_classes(workbook, charts):
+    add_row = charts.table("Инженерные классы по школам", "Организация ОДК", "Школа", "Статус",
+                           *(f"{grade} класс" for grade in range(5, 12)), "Учащиеся", "Преподаватели с повышением квалификации")
     found = False
-    for sheet, index, _ in headers(workbook, 14, {2: "образовательная организация партнер", 6: "количество инженерных классов", 13: "количество учащихся"}):
+    for sheet, index, _ in headers(workbook, 15, {2: "образовательная организация партнер", 6: "количество инженерных классов", 13: "количество учащихся"}):
         found = True
-        for row in read_rows(sheet, index + 3, 14):
-            school = label(row[2])
-            if not school or footer(*row[:3]):
+        organisation = ""
+        for row in read_rows(sheet, index + 3, 15):
+            if footer(*row[:3]):
+                organisation = ""
                 continue
-            charts.add(0, school, number(row[13]))
-            for grade in range(5, 12):
-                charts.add(1, str(grade) + " класс", number(row[grade + 1]))
+            organisation = label(row[1]) or organisation
+            school = label(row[2])
+            if not school:
+                continue
+            values = [number(value) for value in row[6:15]]
+            if any(value is not None for value in values):
+                add_row([organisation or None, school, label(row[3]) or None, *values])
+            charts.add(0, school, values[7])
+            for grade, count in enumerate(values[:7], 5):
+                charts.add(1, f"{grade} класс", count)
     return found
 
 
 def mentor_register(workbook, charts):
+    add_row = charts.table("Наставники и назначения по категориям", "Категория", "Наставников",
+                           "Наставников с данными об обучении", "Строк с назначенными студентами")
     found = False
-    seen = set()
-    for sheet, index, _ in headers(workbook, 3, {1: "категория наставника", 2: "фио наставника"}):
+    by_category = {}
+    for sheet, index, _ in headers(workbook, 12, {1: "категория наставника", 2: "фио наставника"}):
         found = True
-        for row in read_rows(sheet, index + 3, 3):
-            mentor = label(row[2])
+        for row in read_rows(sheet, index + 3, 12):
+            mentor = normalize(label(row[2]))
+            if not mentor or footer(row[0], row[1]):
+                continue
             category = label(row[1]) or "Категория не указана"
-            identity = (normalize(category), normalize(mentor))
-            if mentor and not footer(row[0], row[1]) and identity not in seen:
-                seen.add(identity)
-                charts.add(0, category, 1)
+            item = by_category.setdefault(normalize(category), [category, set(), set(), 0])
+            item[1].add(mentor)
+            if text(row[7]) or text(row[8]):
+                item[2].add(mentor)
+            if label(row[11]):
+                item[3] += 1
+    for category, mentors, trained, assignments in by_category.values():
+        charts.add(0, category, len(mentors))
+        add_row([category, len(mentors), len(trained), assignments])
     return found
 
 
 def federal_project(workbook, charts):
+    add_year = charts.table("Показатели по организациям и годам", "Организация ОДК", "Период", "Партнёрские организации",
+                            "Программы", "Приём / КЦП", "Целевые договоры", "Трудоустройство",
+                            "Переходящий контингент", "Финансирование, ₽")
+    add_program = charts.table("Программы партнёров", "Организация ОДК", "Партнёр", "Программа",
+                               "Обучающиеся", "Целевые договоры", "Трудоустроены")
     found = False
     for sheet, index, row in headers(workbook, 41, {1: "организация одк", 2: "год"}):
         metrics = next(iter(read_rows(sheet, index + 1, 41)), ())
@@ -219,22 +263,33 @@ def federal_project(workbook, charts):
                 continue
             for column, year in years:
                 if column + 6 < len(record):
-                    charts.add(0, year, number(record[column + 2]), number(record[column + 3]))
-                    charts.add(1, year, number(record[column + 6]))
+                    values = [number(value) for value in record[column:column + 7]]
+                    if any(value is not None for value in values):
+                        add_year([label(record[1]), year, *values])
+                    charts.add(0, year, values[2], values[3])
+                    charts.add(1, year, values[6])
 
     for sheet, index, _ in headers(workbook, 19, {1: "наименование организации одк", 2: "получатель гранта", 7: "перечень образовательных программ"}):
         found = True
-        organisation = ""
+        organisation = partner = ""
         for row in read_rows(sheet, index + 3, 19):
             if footer(*row[:3]):
-                organisation = ""
+                organisation = partner = ""
                 continue
-            organisation = label(row[1]) or organisation
-            charts.add(2, organisation, *(number(value) for value in row[10:13]))
+            new_organisation = label(row[1])
+            if new_organisation and new_organisation != organisation:
+                organisation, partner = new_organisation, ""
+            partner = label(row[2]) or partner
+            values = [number(value) for value in row[10:13]]
+            if organisation and any(value is not None for value in values):
+                add_program([organisation, partner or None, label(row[8]) or None, *values])
+            charts.add(2, organisation, *values)
     return found
 
 
 def personnel_training(workbook, charts):
+    add_row = charts.table("Показатели по программам и категориям", "Программа", "Категория персонала",
+                           "Обучение, чел.", "Расходы, ₽")
     found = False
     categories = {
         "месячная форм по рабочим": {"1": 0},
@@ -263,22 +318,33 @@ def personnel_training(workbook, charts):
     for chart, entries in enumerate(values):
         for program, amounts in zip(programs, entries):
             charts.add(chart, program, *(amounts.get(category) for category in range(3)))
+    for i, program in enumerate(programs):
+        for category, caption in enumerate(CHARTS["F05B"][0][2]):
+            trained, expense = values[0][i].get(category), values[1][i].get(category)
+            if trained is not None or expense is not None:
+                add_row([program, caption, trained, expense])
     return found
 
 
 def school_outreach(workbook, charts):
+    add_row = charts.table("План и факт по мероприятиям", "Мероприятие", "Уровень", "Начало", "Окончание",
+                           "Школьники: план", "Школьники: факт", "Расходы: план, ₽", "Расходы: факт, ₽")
     found = False
     for sheet, index, _ in headers(workbook, 9, {0: "профориентационное мероприятие", 5: "количество школьников", 7: "финансирование"}):
         found = True
         for row in read_rows(sheet, index + 3, 9):
             event = label(row[0])
             if event and not footer(row[0]):
-                charts.add(0, event, number(row[5]), number(row[6]))
-                charts.add(1, event, number(row[7]), number(row[8]))
+                values = [number(value) for value in row[5:9]]
+                if any(value is not None for value in values):
+                    add_row([event, label(row[1]) or None, text(row[3]) or None, text(row[4]) or None, *values])
+                charts.add(0, event, *values[:2])
+                charts.add(1, event, *values[2:])
     return found
 
 
 def information_outreach(workbook, charts):
+    add_row = charts.table("Каналы и периодичность", "Аудитория", "Канал", "Периодичность", "Описание заполнено")
     found = False
     for sheet, index, _ in headers(workbook, 5, {0: "инструменты распространения информации", 2: "краткое описание", 4: "периодичность"}):
         found = True
@@ -297,10 +363,12 @@ def information_outreach(workbook, charts):
             if channel and not footer(channel) and (text(row[2]) or text(row[4])):
                 charts.add(0, audience, 1)
                 charts.add(1, channel, 1)
+                add_row([audience, channel, text(row[4]) or None, "Да" if text(row[2]) else "Нет"])
     return found
 
 
 def multi_skilled(workbook, charts):
+    add_row = charts.table("План и фактический выпуск", "Месяц", "План, чел.", "Факт, чел.", "Отклонение, чел.")
     found = False
     for sheet, index, row in headers(workbook, 28, {0: "численность мультиквалифицированных специалистов", 1: "2025 чел", 3: "всего чел"}):
         found = True
@@ -312,11 +380,17 @@ def multi_skilled(workbook, charts):
         for column, value in enumerate(row[:-1]):
             match = MONTH_PATTERN.match(normalize(value))
             if match:
-                charts.add(0, text(value), number(organisation[column]), number(organisation[column + 1]))
+                plan, actual = number(organisation[column]), number(organisation[column + 1])
+                charts.add(0, text(value), plan, actual)
+                if plan is not None or actual is not None:
+                    delta = actual - plan if plan is not None and actual is not None else None
+                    add_row([text(value), plan, actual, delta])
     return found
 
 
 def short_federal_project(workbook, charts):
+    add_row = charts.table("Показатели по партнёрам и программам", "Партнёр", "Программа", "Обучающиеся",
+                           "Целевые договоры", "Трудоустроены", "Финансирование, ₽", "Год финансирования")
     found = False
     for sheet, index, _ in headers(workbook, 16, {1: "образовательная организация партнер", 6: "перечень образовательных программ", 12: "финансовое обеспечение"}):
         found = True
@@ -326,12 +400,17 @@ def short_federal_project(workbook, charts):
                 partner = ""
                 continue
             partner = label(row[1]) or partner
-            charts.add(0, partner, *(number(value) for value in row[9:12]))
-            charts.add(1, partner, number(row[13]))
+            values = [number(value) for value in (*row[9:12], row[13])]
+            if partner and any(value is not None for value in values):
+                add_row([partner, label(row[7]) or None, *values, text(row[14]) or None])
+            charts.add(0, partner, *values[:3])
+            charts.add(1, partner, values[3])
     return found
 
 
 def simple_engineering_classes(workbook, charts):
+    add_row = charts.table("Классы и оборудование", "Школа", "Статус", "Инженерный класс",
+                           "Учащиеся", "Оборудование", "Количество, шт.")
     found = False
     for sheet, index, _ in headers(workbook, 8, {1: "образовательная организация партнер", 5: "количество обучающихся", 6: "материально техническое оснащение"}):
         found = True
@@ -341,12 +420,19 @@ def simple_engineering_classes(workbook, charts):
                 partner = ""
                 continue
             partner = label(row[1]) or partner
-            charts.add(0, partner, number(row[5]))
-            charts.add(1, partner, number(row[7]))
+            students, equipment = number(row[5]), number(row[7])
+            if partner and (students is not None or equipment is not None):
+                add_row([partner, label(row[2]) or None, label(row[4]) or None, students,
+                         label(row[6]) or None, equipment])
+            charts.add(0, partner, students)
+            charts.add(1, partner, equipment)
     return found
 
 
 def exam_plans(workbook, charts):
+    add_row = charts.table("Школьники и профильные ЕГЭ", "Организация",
+                           "10 класс: всего", "10 класс: планируют юноши", "10 класс: планируют девушки", "10 класс: планируют всего",
+                           "11 класс: всего", "11 класс: сдают юноши", "11 класс: сдают девушки", "11 класс: сдают всего")
     found = False
     for sheet, index, _ in headers(workbook, 11, {1: "наименование организации одк", 3: "десятиклассники", 7: "одиннадцатиклассники"}):
         found = True
@@ -354,16 +440,20 @@ def exam_plans(workbook, charts):
             organisation = label(row[1])
             if not organisation or footer(*row[:2]):
                 continue
-            charts.add(0, organisation, number(row[3]), number(row[7]))
-            results = [number(row[column]) for column in (6, 10)]
-            for i, children in enumerate(((row[4], row[5]), (row[8], row[9]))):
-                if results[i] is None:
-                    results[i] = total(*(number(value) for value in children))
-            charts.add(1, organisation, *results)
+            younger = [number(value) for value in row[3:7]]
+            older = [number(value) for value in row[7:11]]
+            for cohort in (younger, older):
+                if cohort[3] is None:
+                    cohort[3] = total(*cohort[1:3])
+            if any(value is not None for value in (*younger, *older)):
+                add_row([organisation, *younger, *older])
+            charts.add(0, organisation, younger[0], older[0])
+            charts.add(1, organisation, younger[3], older[3])
     return found
 
 
 def auxiliary_training(workbook, charts):
+    add_row = charts.table("Числовые ячейки по программам", "Лист", "Программа", "Месяц", "Число из отчёта")
     found = False
     for sheet, index, row in headers(workbook, 13, {0: "программа обучения", 1: "январь"}):
         found = True
@@ -371,7 +461,10 @@ def auxiliary_training(workbook, charts):
         for record in read_rows(sheet, index + 1, 13):
             if label(record[0]) and not footer(record[0]):
                 for column, month in months:
-                    charts.add(0, month.capitalize(), number(record[column]))
+                    value = number(record[column])
+                    if value is not None:
+                        add_row([sheet.title, label(record[0]), month.capitalize(), value])
+                        charts.add(0, month.capitalize(), value)
     return found
 
 
@@ -394,7 +487,7 @@ READERS = {
 
 
 def additional_report(workbook, code):
-    charts = ReportCharts(CHARTS[code])
+    charts = ReportData(CHARTS[code])
     found = READERS[code](workbook, charts)
     payload = charts.payload()
     warnings = []
@@ -402,4 +495,5 @@ def additional_report(workbook, code):
         warnings.append("Не найдена шапка этой формы. Проверьте шаблон отчёта.")
     elif not payload:
         warnings.append("В форме нет заполненных данных для диаграмм.")
-    return {"charts": payload, "note": NOTES.get(code, "")}, warnings
+    return {"charts": payload, "tables": [table for table in charts.tables if table["rows"]],
+            "note": NOTES.get(code, "")}, warnings
