@@ -159,3 +159,34 @@ footer a { color: var(--odk-accent-ink); text-underline-offset: 3px; }
 .notice { border-left: 3px solid currentColor; }
 .data-table th { background: #e7eef6; color: #263d56; font-weight: 700; }
 .data-table td { border-bottom-color: #c9d4df; }
+
+#other-report-charts { display: grid; gap: 16px; }
+#other-report-charts:empty { display: none; }
+.other-report-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.other-report-heading p { margin-top: 6px; }
+.other-report-chart { border: 1px solid #b4c1ce; border-radius: var(--radius-8); }
+.other-report-chart h3 { font: var(--text-subheading); font-weight: 700; }
+.other-report-chart > .muted { margin: 4px 0 16px; }
+.other-report-chart .column-group { flex-basis: 152px; width: 152px; }
+.extra-opening { --color: #365b82; }
+.extra-closing { --color: #70416d; }
+.extra-plan { --color: #586574; }
+.extra-actual { --color: #17684d; }
+.extra-placement { --color: #335779; }
+.extra-records { --color: #67652c; }
+.extra-pupils { --color: #4a618a; }
+.extra-classes { --color: #825743; }
+.extra-mentors { --color: #763655; }
+.extra-intake { --color: #3a6176; }
+.extra-contracts { --color: #1757a6; }
+.extra-funding { --color: #836319; }
+.extra-enrolled { --color: #635997; }
+.extra-operators { --color: #894929; }
+.extra-staff { --color: #42644e; }
+.extra-engineers { --color: #4c5289; }
+.extra-equipment { --color: #386e77; }
+.extra-grade-10 { --color: #8e4760; }
+.extra-grade-11 { --color: #2a6170; }
+.extra-exam-planned { --color: #5d497b; }
+.extra-exam-taking { --color: #80492c; }
+.extra-training { --color: #435f4a; }

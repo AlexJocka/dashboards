@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}Другие отчёты · ОДК{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='dashboard-ui.js') }}" defer></script>
+<script src="{{ url_for('static', filename='other_reports.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+<header class="page-heading"><h1>Другие отчёты</h1></header>
+{% if reports %}
+  {% include 'report_source.html' %}
+  <header class="other-report-heading">
+    <div><h2 id="other-report-title"></h2><p id="other-report-note" class="muted" hidden></p></div>
+    <a class="button" id="other-demo-download" data-path="{{ url_for('download_other_demo', code='FORM_CODE') }}">Скачать демо Excel</a>
+  </header>
+  <div id="warnings" role="status"></div>
+  <div id="other-report-charts"></div>
+{% else %}
+  <section class="panel welcome">
+    <h2>Выберите Excel-отчёт</h2>
+    <div class="welcome-actions">
+      <a class="button button--primary" href="{{ url_for('index') }}">Загрузить отчёт</a>
+      <form method="post" action="{{ url_for('other_reports_demo') }}"><button class="button" type="submit">Открыть демо</button></form>
+    </div>
+  </section>
+{% endif %}
+{% endblock %}
+{% block data %}<script type="application/json" id="report-data">{{ reports | tojson }}</script>{% endblock %}
