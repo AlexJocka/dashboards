@@ -61,7 +61,9 @@ class DraftTests(unittest.TestCase):
         for path, names in {
             "/dashboards": ("Зафарова_демо.xlsx",),
             "/training": ("Обучение_демо.xlsx",),
-            "/summary": ("Зафарова_демо.xlsx", "Обучение_демо.xlsx"),
+            "/youth": ("Шиголина_демо.xlsx",),
+            "/personnel": ("10. УРП Движение персонала в возрасте до 35 лет.xlsx",),
+            "/summary": ("Зафарова_демо.xlsx", "Обучение_демо.xlsx", "Шиголина_демо.xlsx", "10. УРП Движение персонала в возрасте до 35 лет.xlsx"),
             "/data-quality": ("Зафарова_демо.xlsx", "Обучение_демо.xlsx"),
         }.items():
             with self.subTest(path=path):
