@@ -20,6 +20,12 @@ class AdditionalReportTests(unittest.TestCase):
                 self.assertFalse(report["warnings"])
                 charts = report["additional"]["charts"]
                 self.assertEqual(len(charts), len(CHARTS[code]))
+                tables = report["additional"]["tables"]
+                self.assertTrue(tables)
+                for table in tables:
+                    self.assertTrue(table["rows"])
+                    self.assertTrue(all(len(row) == len(table["columns"]) for row in table["rows"]))
+                    self.assertEqual(len(set(table["columns"])), len(table["columns"]))
                 for chart in charts:
                     self.assertTrue(chart["groups"])
                     self.assertTrue(all(any(value is not None for value in group["values"])
@@ -69,6 +75,14 @@ class AdditionalReportTests(unittest.TestCase):
         serialized = json.dumps(result, ensure_ascii=False)
         self.assertNotIn("Условный студент", serialized)
         self.assertEqual(sum(group["values"][0] for group in result["charts"][0]["groups"]), 7)
+
+    def test_mentor_details_count_unique_people_without_exposing_names(self):
+        path = ADDITIONAL_DEMOS["F04B"]
+        result = analyze_file(path.name, path.read_bytes())["additional"]
+        table = result["tables"][0]
+        self.assertNotIn("Учебный наставник", json.dumps(table, ensure_ascii=False))
+        self.assertEqual(sum(row[3] for row in table["rows"]), 7)
+        self.assertTrue(all(row[1] > 0 for row in table["rows"]))
 
     def test_outreach_excludes_total_and_keeps_real_zero(self):
         workbook = Workbook()

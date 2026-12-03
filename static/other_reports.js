@@ -22,7 +22,7 @@ function element(tag, text, className) {
 }
 
 function renderChart(chart) {
-  const panel = element('section', '', 'panel other-report-chart');
+  const panel = element('section', '', 'panel other-report-chart adaptive-chart');
   panel.append(element('h3', chart.title), element('p', chart.unit, 'muted'));
   const seriesColours = chart.labels.map(label => 'extra-' + chartColors[label]);
   if (chart.labels.length > 1) {
@@ -59,12 +59,13 @@ function renderChart(chart) {
 }
 
 function renderReport(report) {
-  const {charts = [], note = ''} = report.additional ?? {};
+  const {charts = [], tables = [], note = ''} = report.additional ?? {};
   $('demo-tag').hidden = !report.demo;
   $('other-report-note').textContent = note;
   $('other-report-note').hidden = !note;
   $('warnings').replaceChildren(...report.warnings.map(value => element('p', value, 'notice')));
   $('other-report-charts').replaceChildren(...charts.map(renderChart));
+  DashboardUI.renderDetailTables($('other-report-detail'), tables, {filename: report.filename});
 }
 
 if (reports.length) DashboardUI.bindReportPicker(reports, renderReport);

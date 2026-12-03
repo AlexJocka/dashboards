@@ -13,7 +13,8 @@
     <a class="button" href="{{ url_for('download_other_demo', code=profile.code) }}">Скачать демо Excel</a>
   </header>
   <div id="warnings" role="status"></div>
-  <div id="other-report-charts"></div>
+  <div id="other-report-charts" class="adaptive-charts"></div>
+  <div id="other-report-detail"></div>
 {% else %}
   <section class="panel welcome">
     <h2>Нет загруженных файлов этой формы</h2>
