@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+{% block title %}Работа с молодёжью · ОДК{% endblock %}
+{% block scripts %}
+<link rel="stylesheet" href="{{ url_for('static', filename='youth.css') }}">
+<script src="{{ url_for('static', filename='youth.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+<header class="page-heading">
+
+  <h1>Работа с молодёжью</h1>
+  <p class="page-heading__subtitle">Бюджет, участники и сроки мероприятий.</p>
+
+</header>
+{% if reports %}
+<section class="source-panel" aria-label="Источник данных">
+  <div class="source-info"><label class="visually-hidden" for="report-select">Отчёт</label><select id="report-select">{% for report in reports %}<option value="{{ loop.index0 }}">{{ report.filename }}</option>{% endfor %}</select></div>
+  <span class="demo-tag" id="demo-tag" hidden>Демонстрационные данные</span>
+</section>
+<div id="warnings" role="status"></div>
+<section class="filters youth-filters" aria-label="Фильтры мероприятий">
+  <label>Год по плану<select id="year-filter" class="filter-select"><option value="">Все годы</option></select></label>
+  <label>Заполнение факта<select id="status-filter" class="filter-select"><option value="">Все мероприятия</option><option>Факт заполнен</option><option>Без факта</option></select></label>
+  <label>Поиск мероприятия<input id="event-search" type="search" class="search-input" placeholder="Название или причина отклонения" autocomplete="off"></label>
+  <button id="reset-filters" class="text-action" type="button">Сбросить</button>
+</section>
+<p id="filter-summary" class="muted" role="status" aria-live="polite"></p>
+<div class="youth-charts">
+  <section class="panel">
+    <header class="panel-heading"><div><h2>Бюджет мероприятий</h2><p>План и факт, рублей</p></div></header>
+    <div class="legend"><span><i style="--color:var(--youth-plan)"></i>План</span><span><i style="--color:var(--youth-actual)"></i>Факт</span></div>
+    <div id="budget-chart"></div>
+  </section>
+  <section class="panel">
+    <header class="panel-heading"><div><h2>Участники</h2><p>План и факт, человек; повторные участия не исключаются</p></div></header>
+    <div class="legend"><span><i style="--color:var(--youth-plan)"></i>План</span><span><i style="--color:var(--youth-actual)"></i>Факт</span></div>
+    <div id="participants-chart"></div>
+  </section>
+</div>
+<section class="panel">
+  <header class="panel-heading youth-reason-heading"><div><h2>Причины отклонений</h2><p>Частота одинаковых формулировок в выбранных строках. Свободный текст не классифицируется.</p></div><label>Показатель<select id="reason-filter" class="filter-select"><option value="">Все отклонения</option><option value="timing_reason">Сроки</option><option value="budget_reason">Бюджет</option><option value="participants_reason">Участники</option></select></label></header>
+  <div id="reason-chart"></div>
+</section>
+<section id="youth-kpis" class="metrics youth-metrics" aria-label="Показатели выбранных мероприятий"></section>
+<section class="youth-detail">
+  <header class="panel-heading"><div><h2>Детализация мероприятий <span class="count" id="row-count"></span></h2><p>Все показатели и причины из Excel с учётом фильтров</p></div><button id="export-csv" class="button" type="button">Скачать CSV</button></header>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Таблица мероприятий, прокрутка по горизонтали">
+    <table class="data-table youth-table"><thead><tr><th scope="col">Мероприятие</th><th scope="col">Сроки: план / факт</th><th scope="col">Бюджет: план / факт, ₽</th><th scope="col">Участники: план / факт, чел.</th><th scope="col">Ключевые показатели: план / факт</th><th scope="col">Причины отклонений</th></tr></thead><tbody id="detail-body"></tbody></table>
+  </div>
+</section>
+<footer class="youth-note"><p>«—» означает, что значение не заполнено. Нули сохранены. Проценты и отклонения рассчитываются только по мероприятиям, где заполнены и план, и факт соответствующего показателя. «Факт заполнен» означает наличие хотя бы одного фактического значения, а не подтверждение завершения мероприятия.</p><p>Ключевые показатели с разными единицами не суммируются. <a href="{{ url_for('download_youth_demo') }}">Скачать демо Excel</a></p></footer>
+{% else %}
+<section class="panel welcome"><h2>Откройте отчёт о работе с молодёжью</h2><p>Загрузите заполненный шаблон Шиголиной или посмотрите дашборд на вымышленных данных.</p><div class="welcome-actions"><form action="{{ url_for('youth_demo') }}" method="post"><button class="button button--primary" type="submit">Открыть демо F09</button></form><a class="button" href="{{ url_for('index') }}">Загрузить свой файл</a></div><a href="{{ url_for('download_youth_demo') }}">Скачать демонстрационный Excel</a></section>
+{% endif %}
+{% endblock %}
+{% block data %}<script type="application/json" id="report-data">{{ reports | tojson }}</script>{% endblock %}

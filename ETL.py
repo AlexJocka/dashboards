@@ -62,7 +62,8 @@ def student_report(workbook):
     return {"records": records}, warnings
 
 
-MONTHS = ('июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь')
+MONTHS = ('январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
+          'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь')
 PROGRAMS = ('Базовый курс', 'Продвинутый курс', 'Периодический курс')
 METRICS = {'hours': 4, 'completed': 5, 'in_progress': 6}
 
@@ -96,7 +97,7 @@ def _sum_present(values):
 
 
 def analyze_shpm(workbook) -> dict:
-    """Обрабатывает исходную форму F01 (колонки B:F, строки 8–30).
+    """Обрабатывает форму F01 с началом периода в январе или июне.
 
     Важно: значения отсутствующих ячеек — null, не ноль.
     Количество часов — сумма указанных значений по строкам, а не человеко-часы.
@@ -111,7 +112,8 @@ def analyze_shpm(workbook) -> dict:
 
     warnings = []
     records = []
-    for month_index, month in enumerate(MONTHS):
+    months = MONTHS[5:] if _norm(sheet['B10'].value) == MONTHS[5] else MONTHS
+    for month_index, month in enumerate(months):
         first_row = 10 + month_index * 3
         if _norm(sheet.cell(first_row, 2).value) != month:
             raise ValueError(f'F01: в B{first_row} ожидался месяц «{month}»')
@@ -130,13 +132,14 @@ def analyze_shpm(workbook) -> dict:
         return [{field: key, **{metric: _sum_present(r[metric] for r in records if r[field] == key)
                                  for metric in METRICS}} for key in keys]
 
-    by_month = grouping('month', MONTHS)
+    by_month = grouping('month', months)
     by_program = grouping('program', PROGRAMS)
     totals = {metric: _sum_present(r[metric] for r in records) for metric in METRICS}
     filled = sum(r[metric] is not None for r in records for metric in METRICS)
+    total_cells = len(records) * len(METRICS)
     if filled == 0:
         warnings.append('В форме нет числовых данных для построения диаграмм.')
-    elif filled < len(records) * len(METRICS):
+    elif filled < total_cells:
         warnings.append('Часть показателей не заполнена: суммы рассчитаны только по имеющимся значениям.')
 
     return {
@@ -149,7 +152,7 @@ def analyze_shpm(workbook) -> dict:
         ],
         'charts': [
             {'id': 'monthly', 'type': 'bar', 'title': 'Обучение по месяцам',
-             'labels': list(MONTHS), 'series': [
+             'labels': list(months), 'series': [
                  {'name': 'Завершили', 'values': [r['completed'] for r in by_month]},
                  {'name': 'Продолжают', 'values': [r['in_progress'] for r in by_month]}]},
             {'id': 'programs', 'type': 'bar', 'title': 'Обучение по программам',
@@ -158,8 +161,8 @@ def analyze_shpm(workbook) -> dict:
                  {'name': 'Продолжают', 'values': [r['in_progress'] for r in by_program]}]},
         ],
         'tables': [{'id': 'detail', 'title': 'Месяцы и программы', 'rows': records}],
-        'data_quality': {'total_numeric_cells': 63, 'filled_numeric_cells': filled,
-                         'empty_numeric_cells': 63 - filled},
+        'data_quality': {'total_numeric_cells': total_cells, 'filled_numeric_cells': filled,
+                         'empty_numeric_cells': total_cells - filled},
         'warnings': warnings,
     }
 
