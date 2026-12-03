@@ -2,7 +2,7 @@
   <div class="source-info">
     <label for="report-select">Файл отчёта</label>
     <select id="report-select">
-      {% for report in reports %}<option value="{{ loop.index0 }}">{{ report.filename }}</option>{% endfor %}
+      {% for report in reports %}<option value="{{ loop.index0 }}">{{ (report.title ~ ' · ' ~ report.filename) if active == 'other_reports' else report.filename }}</option>{% endfor %}
     </select>
   </div>
   <span class="demo-tag" id="demo-tag" hidden>Демонстрационные данные</span>

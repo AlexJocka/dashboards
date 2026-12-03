@@ -20,7 +20,7 @@
     <aside class="sidebar" aria-label="Навигация по контуру">
       <p class="sidebar__caption">РАЗДЕЛЫ</p>
       <nav aria-label="Основные разделы"><ul class="nav-list">
-      {% for key,endpoint,label in [('summary','summary','Сводка'),('training','training','Обучение'),('students','dashboards','Целевые студенты'),('youth','youth','Работа с молодёжью'),('personnel','personnel','Движение персонала'),('quality','quality','Качество данных')] %}
+      {% for key,endpoint,label in [('summary','summary','Сводка'),('training','training','Обучение'),('students','dashboards','Целевые студенты'),('youth','youth','Работа с молодёжью'),('personnel','personnel','Движение персонала'),('other_reports','other_reports','Другие отчёты'),('quality','quality','Качество данных')] %}
         <li><a class="nav-link" href="{{ url_for(endpoint) }}" {% if active == key %}aria-current="page"{% endif %}><span>{{ label }}</span></a></li>
       {% endfor %}
       </ul></nav>

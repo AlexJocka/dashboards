@@ -6,9 +6,10 @@ from pathlib import Path
 import os
 from secrets import token_hex
 
-from flask import Flask, redirect, render_template, request, url_for, session, send_file
+from flask import Flask, abort, redirect, render_template, request, url_for, session, send_file
 from openpyxl.utils.exceptions import InvalidFileException
 
+from additional_reports import CHARTS
 from analyzer import analyze_file
 from detector import PROFILES
 import report_store
@@ -21,7 +22,8 @@ DEMO_FILE = Path(__file__).parent / "examples" / "Зафарова_демо.xlsx
 TRAINING_DEMO_FILE = DEMO_FILE.with_name("Обучение_демо.xlsx")
 YOUTH_DEMO_FILE = DEMO_FILE.with_name("Шиголина_демо.xlsx")
 PERSONNEL_FILE = DEMO_FILE.with_name("10. УРП Движение персонала в возрасте до 35 лет.xlsx")
-ADDITIONAL_DASHBOARDS = {"F10": "personnel", "F09": "youth"}
+ADDITIONAL_DEMOS = {code: DEMO_FILE.parent / "reports" / f"{code}_демо.xlsx" for code in CHARTS}
+ADDITIONAL_DASHBOARDS = {"F10": "personnel", "F09": "youth", **dict.fromkeys(CHARTS, "other_reports")}
 REPORT_ENDPOINTS = {"F01": "training", **ADDITIONAL_DASHBOARDS}
 app.config["MAX_CONTENT_LENGTH"] = 210 * 1024 * 1024
 MAX_FILES = 20
@@ -49,7 +51,7 @@ def index():
                     results.append(result)
                 except (ValueError, InvalidFileException, BadZipFile, OSError, KeyError):
                     results.append({"filename": file.filename, "error": "Не удалось прочитать файл. Проверьте, что это исправная книга .xlsx."})
-            if results and all(result.get("profile") and result["profile"].code != "FEX" for result in results):
+            if results and all(result.get("profile") for result in results):
                 session.pop("demo_mode", None)
                 session["report_key"] = report_store.save(results)
                 codes = {result["profile"].code for result in results}
@@ -74,6 +76,7 @@ def current_reports():
                 "title": r["profile"].title, "demo": r.get("demo", False),
                 "students": r.get("students"), "chart": r.get("chart"),
                 "analytics": r.get("analytics"), "youth": r.get("youth"), "personnel": r.get("personnel"),
+                "additional": r.get("additional"),
                 "endpoint": REPORT_ENDPOINTS.get(r["profile"].code, "dashboards"),
                 "sheets": r["sheets"], "warnings": r["warnings"]} for r in results]
 
@@ -104,6 +107,25 @@ def personnel():
     return render_template("personnel.html", reports=reports, active="personnel")
 
 
+@app.get("/other-reports")
+def other_reports():
+    reports = [report for report in current_reports() if report["code"] in CHARTS]
+    return render_template("other_reports.html", reports=reports, active="other_reports")
+
+
+@app.post("/other-reports/demo")
+def other_reports_demo():
+    return activate_demo("other_reports")
+
+
+@app.get("/other-reports/demo/<code>")
+def download_other_demo(code):
+    path = ADDITIONAL_DEMOS.get(code)
+    if path is None:
+        abort(404)
+    return send_file(path, as_attachment=True)
+
+
 @app.get("/data-quality")
 def quality():
     return render_template("quality.html", reports=current_reports(), active="quality")
@@ -132,7 +154,7 @@ def activate_demo(endpoint):
 @lru_cache(maxsize=1)
 def demo_reports():
     reports = tuple(analyze_file(path.name, path.read_bytes()) for path in
-                    (DEMO_FILE, TRAINING_DEMO_FILE, YOUTH_DEMO_FILE, PERSONNEL_FILE))
+                    (DEMO_FILE, TRAINING_DEMO_FILE, YOUTH_DEMO_FILE, PERSONNEL_FILE, *ADDITIONAL_DEMOS.values()))
     for report in reports:
         report["demo"] = True
     return reports
