@@ -62,6 +62,7 @@ def index():
 @app.route("/dashboards")
 def dashboards():
     reports = [report for report in current_reports() if report["code"] not in ADDITIONAL_DASHBOARDS]
+    reports.sort(key=lambda report: report["code"] != "F02A")
     return render_template("dashboards.html", reports=reports, active="students")
 
 

@@ -2,6 +2,7 @@
 {% block title %}Движение персонала · ОДК - Контур развития{% endblock %}
 {% block scripts %}
 <link rel="stylesheet" href="{{ url_for('static', filename='personnel.css') }}">
+<script src="{{ url_for('static', filename='dashboard-ui.js') }}" defer></script>
 <script src="{{ url_for('static', filename='personnel.js') }}" defer></script>{% endblock %}
 {% block content %}
   <header class="page-heading">
@@ -11,17 +12,16 @@
 
   </header>
   {% if reports %}
-  <section class="source-panel" aria-label="Источник данных">
-    <div class="source-info">
-      <label class="visually-hidden" for="report-select">Отчёт</label>
-      <select id="report-select">{% for report in reports %}<option value="{{ loop.index0 }}">{{ report.filename }}</option>{% endfor %}</select>
-    </div>
-    <span class="demo-tag" id="demo-tag" hidden>Демонстрационные данные</span>
-  </section>
+  {% include 'report_source.html' %}
   <div id="warnings" role="status"></div>
   <div id="personnel-content">
     <section class="panel personnel-chart">
       <div class="panel-heading"><div><h2>Движение персонала по категориям</h2><p>Возраст до 35 лет включительно, человек</p></div></div>
+      <div class="legend">
+        <span><i class="personnel-headcount"></i>Среднесписочная численность</span>
+        <span><i class="personnel-dismissed"></i>Уволено</span>
+        <span><i class="personnel-hired"></i>Принято</span>
+      </div>
       <div id="personnel-category-chart"></div>
     </section>
     <section class="panel personnel-chart">

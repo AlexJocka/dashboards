@@ -1,14 +1,12 @@
 {% extends 'base.html' %}
 {% block title %}{{ 'Обучение' if active == 'training' else 'Целевые студенты' }} · ОДК - Контур развития{% endblock %}
-{% block scripts %}<script src="{{ url_for('static',filename='dashboard.js') }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='dashboard-ui.js') }}" defer></script>
+<script src="{{ url_for('static',filename='dashboard.js') }}" defer></script>{% endblock %}
 {% block content %}
 
 <header class="page-heading"><h1 id="page-title">{{ 'Обучение' if active == 'training' else 'Целевые студенты и треки' }}</h1><p class="page-heading__subtitle">{{ 'Фактически обученные по месяцам из отчётов ШПМ.' if active == 'training' else 'План приёма, договоры и контингент. Сводные показатели из Excel.' }}</p></header>
       {% if reports %}
-      <section class="source-panel" aria-label="Источник данных">
-        <div class="source-info"><label class="visually-hidden" for="report-select">Отчёт</label><select id="report-select">{% for report in reports %}<option value="{{ loop.index0 }}">{{ report.filename }}</option>{% endfor %}</select></div>
-        <span class="demo-tag" id="demo-tag" hidden>Демонстрационные данные</span>
-      </section>
+      {% include 'report_source.html' %}
       <div id="warnings" role="status"></div>
       <details class="report-filters" id="filters">
         <summary>Фильтры всего отчёта</summary>
