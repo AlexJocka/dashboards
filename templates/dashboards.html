@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}{{ 'Обучение' if active == 'training' else 'Целевые студенты' }} · ОДК - Контур развития{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='dashboard-ui.js') }}" defer></script>
+{% block scripts %}<script src="{{ url_for('static', filename='combine-reports.js') }}" defer></script>
+<script src="{{ url_for('static', filename='dashboard-ui.js') }}" defer></script>
 <script src="{{ url_for('static',filename='dashboard.js') }}" defer></script>{% endblock %}
 {% block content %}
 
@@ -38,7 +39,7 @@
           </section>
         </div>
         <section class="metrics" aria-label="Основные показатели" id="kpis"></section>
-        <div class="student-toolbar"><label><span class="visually-hidden">Поиск по вузу или программе</span><input type="search" id="student-search" class="search-input" placeholder="Поиск по вузу / программе" autocomplete="off"></label></div><section class="panel detail-panel"><div class="panel-heading"><div><h2>Детализация отчёта <span class="count" id="row-count"></span></h2><p>Показатели с учётом выбранных фильтров</p></div><button class="button small" type="button" id="export-csv">↓ Скачать CSV</button></div><div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Организация / программа</th><th scope="col">Год</th><th scope="col">План</th><th scope="col">Квоты</th><th scope="col">Договоры</th><th scope="col">Обучаются</th><th scope="col">Трудоустроены</th><th scope="col">Расторгнуты</th></tr></thead><tbody id="detail-body"></tbody></table></div></section>
+        <div class="student-toolbar"><label><span class="visually-hidden">Поиск по вузу или программе</span><input type="search" id="student-search" class="search-input" placeholder="Поиск по вузу / программе" autocomplete="off"></label></div><section class="panel detail-panel"><div class="panel-heading"><div><h2>Детализация отчёта <span class="count" id="row-count"></span></h2><p>Показатели с учётом выбранных фильтров</p></div><button class="button small" type="button" id="export-csv">↓ Скачать Excel</button></div><div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Организация / программа</th><th scope="col">Год</th><th scope="col">План</th><th scope="col">Квоты</th><th scope="col">Договоры</th><th scope="col">Обучаются</th><th scope="col">Трудоустроены</th><th scope="col">Расторгнуты</th></tr></thead><tbody id="detail-body"></tbody></table></div></section>
       </div>
       <section id="other-content" class="panel" hidden>
         <div id="training-controls" hidden>

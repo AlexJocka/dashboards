@@ -6,4 +6,24 @@
     </select>
   </div>
   <span class="demo-tag" id="demo-tag" hidden>Демонстрационные данные</span>
+  <div id="combine-controls" class="combine-controls" hidden>
+    <fieldset>
+      <legend>Как объединять строки</legend>
+      <span class="combine-option">
+        <label><input type="radio" name="combine-mode" value="newest" checked aria-describedby="combine-tip-newest"> Новейшее</label>
+        <span class="combine-tip" id="combine-tip-newest" role="tooltip">Если одна и та же строка есть в нескольких файлах и цифры различаются, остаётся вариант из файла, который отмечен как более новый. Строка, которой в этом файле нет, берётся из того файла, где она есть.</span>
+      </span>
+      <span class="combine-option">
+        <label><input type="radio" name="combine-mode" value="duplicates" aria-describedby="combine-tip-duplicates"> Дубликаты</label>
+        <span class="combine-tip" id="combine-tip-duplicates" role="tooltip">Строки, которые есть в нескольких файлах. Полностью одинаковые записываются один раз. Если данные различаются, в таблицу попадает отдельная строка из каждого файла.</span>
+      </span>
+      <span class="combine-option">
+        <label><input type="radio" name="combine-mode" value="unique" aria-describedby="combine-tip-unique"> Уникальные</label>
+        <span class="combine-tip" id="combine-tip-unique" role="tooltip">Строки, которые есть только в одном файле и больше ни в каком. Они собираются из всех загруженных файлов этой формы в одну таблицу.</span>
+      </span>
+    </fieldset>
+    <fieldset id="combine-priority">
+      <legend>Какой файл новее</legend>
+    </fieldset>
+  </div>
 </section>

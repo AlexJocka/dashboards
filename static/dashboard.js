@@ -72,8 +72,15 @@ function renderTrainingDetail(month, groups) {
   const columns = details
     ? ['Месяц', 'Программа', 'Часы', 'Завершили обучение', 'Продолжают обучение']
     : ['Месяц', 'Завершили обучение'];
-  renderDetailTables($('training-detail'), rows.length ? [{title: 'Обучение по месяцам', columns, rows}] : [],
-                     {filename: current.filename});
+  const template = current.template || current.filename;
+  renderDetailTables($('training-detail'), rows.length ? [{title: 'Обучение по месяцам', columns, rows}] : [], {
+    filename: current.filename,
+    template,
+    exportRows: CombineReports.rowsToCopy((details || []).map(row => row._sourcesByFile), template, current.combineMode),
+    clearRows: current.clearRows || [],
+    combineMode: current.combineMode,
+    downloadName: current.combined ? 'Общие данные.xlsx' : current.filename,
+  });
 }
 
 function renderTraining() {
@@ -175,12 +182,48 @@ function renderStatus() {
 }
 
 function exportCsv(){
-  const keys=['university','program','year','plan','quota','contracts','studying','employed','terminated'];
-  const header=['Организация','Программа','Год','План','Квоты','Договоры','Обучаются','Трудоустроены','Расторгнуты'];
-  const cell=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';
-  const csv=[header,...filtered.map(r=>keys.map(k=>r[k]))].map(row=>row.map(cell).join(';')).join('\r\n');
-  const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
-  const a=document.createElement('a');a.href=url;a.download=current.demo?'Целевые_студенты_ДЕМО.csv':'Целевые_студенты.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const template = current.template || current.filename;
+  const records = current.students?.records || current.analytics?.tables?.find(table => table.id === 'detail')?.rows || [];
+  CombineReports.downloadWorkbook(
+    template,
+    CombineReports.rowsToCopy(records.map(row => row._sourcesByFile), template, current.combineMode),
+    current.combined ? 'Общие данные.xlsx' : current.filename,
+    {layout: current.combineMode === 'duplicates' || current.combineMode === 'unique' ? 'replace' : 'append', clear: current.clearRows || []},
+  );
+}
+
+function trainingRows(report) {
+  const details = report.analytics?.tables?.find(table => table.id === 'detail')?.rows;
+  if (details) return details.map(row => ({filename: report.filename, row, sources: row.sources || []}));
+  return (report.chart?.labels || []).map((name, index) => ({
+    filename: report.filename,
+    row: {month: name, program: 'Фактически обученные', hours: null, completed: report.chart.values[index], in_progress: null},
+    sources: [],
+  }));
+}
+
+function combineDashboard(source, state) {
+  const base = {
+    ...CombineReports.shell(source),
+    ...CombineReports.exportMeta(source, state),
+  };
+  if (source.some(report => report.students)) {
+    const items = source.flatMap(report => (report.students?.records || []).map(row => ({
+      filename: report.filename, row, sources: row.sources || [],
+    })));
+    const records = CombineReports.bindSources(CombineReports.mergeRecords(items, {
+      ...state,
+      key: row => [row.university, row.program, row.year].map(CombineReports.normalize).join('\0'),
+      label: (row, filenames) => ({...row, university: `${row.university} (${filenames.join(', ')})`}),
+    }));
+    return {...base, students: {records}, analytics: null, chart: null};
+  }
+  const records = CombineReports.bindSources(CombineReports.mergeRecords(source.flatMap(trainingRows), {
+    ...state,
+    key: row => [row.month, row.program].map(CombineReports.normalize).join('\0'),
+    label: (row, filenames) => ({...row, program: `${row.program} (${filenames.join(', ')})`}),
+  }));
+  return {...base, students: null, chart: null, analytics: {tables: [{id: 'detail', title: 'Месяцы и программы', rows: records}]}};
 }
 if(reports.length){
   filters.forEach(([id])=>$(id).addEventListener('change',render));
@@ -191,5 +234,5 @@ if(reports.length){
   $('comparison-limit').addEventListener('change', renderComparison);
   $('status-university').addEventListener('change', renderStatus);
   $('training-month').addEventListener('change', renderTraining);
-  bindReportPicker(reports, loadReport);
+  bindReportPicker(reports, loadReport, combineDashboard);
 }

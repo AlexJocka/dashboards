@@ -5,7 +5,7 @@ import unittest
 
 from openpyxl import Workbook
 
-from additional_reports import CHARTS, additional_report
+from additional_reports import CHARTS, additional_report, total
 from analyzer import analyze_file
 from app import ADDITIONAL_DEMOS, app
 
@@ -68,6 +68,24 @@ class AdditionalReportTests(unittest.TestCase):
             self.assertNotIn(ADDITIONAL_DEMOS["F02B"].name.encode(), data)
             self.assertIn(b'href="/other-reports?form=F11" aria-current="page"', data)
             self.assertEqual(client.get("/other-reports?form=UNKNOWN").status_code, 404)
+
+    def test_chart_links_replay_the_same_groups(self):
+        for code, path in ADDITIONAL_DEMOS.items():
+            with self.subTest(code=code):
+                report = analyze_file(path.name, path.read_bytes())["additional"]
+                buckets = [dict() for _ in report["chart_definitions"]]
+                for table in report["tables"]:
+                    self.assertEqual(len(table["links"]), len(table["rows"]))
+                    for links in table["links"]:
+                        for chart, name, values in links:
+                            current = buckets[chart].get(name)
+                            buckets[chart][name] = values if current is None else tuple(
+                                total(left, right) for left, right in zip(current, values))
+                rebuilt = [
+                    [{"name": name, "values": values} for name, values in rows.items()]
+                    for rows in buckets if rows
+                ]
+                self.assertEqual([chart["groups"] for chart in report["charts"]], rebuilt)
 
     def test_student_register_never_returns_names(self):
         path = ADDITIONAL_DEMOS["F03B"]

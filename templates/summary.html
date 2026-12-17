@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Сводка · ОДК - Контур развития{% endblock %}
 {% block content %}
-<header class="page-heading"><h1>Сводка{% if reports and reports | rejectattr('demo') | list | length == 0 %} · демо{% endif %}</h1><p class="page-heading__subtitle">Каждый отчёт открывается и рассчитывается отдельно.</p></header>
+<header class="page-heading"><h1>Сводка{% if reports and reports | rejectattr('demo') | list | length == 0 %} · демо{% endif %}</h1><p class="page-heading__subtitle">Каждый файл открывается отдельно. Несколько файлов одной формы можно открыть вместе как «Общие данные».</p></header>
 <div class="summary-analytics">
   <section class="panel">
     <header class="panel-heading"><h2>Состав набора</h2><p class="panel-heading__meta">Файлы по формам</p></header>
@@ -33,7 +33,9 @@
 </section>
 <h2>Отчёты</h2>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Список отчётов"><table class="data-table report-table"><thead><tr><th scope="col">Файл / направление</th><th scope="col">Форма</th><th scope="col">Листы</th><th scope="col">Данные</th><th scope="col">Действие</th></tr></thead><tbody>
-{% for r in reports %}<tr><td>{{ r.filename }}<small class="muted">{{ r.title }}{% if r.demo %} · ДЕМО{% endif %}</small></td><td>{{ r.code }}</td><td>{{ r.sheets | length }}</td><td>{{ 'Есть замечания' if r.warnings else 'Прочитаны' }}</td><td><a class="text-action" href="{{ report_url(r.code, r.filename) }}">Открыть</a></td></tr>{% else %}<tr><td colspan="5">Загрузите Excel или откройте демонстрационный отчёт.</td></tr>{% endfor %}
+{% for r in reports %}<tr><td>{{ r.filename }}<small class="muted">{{ r.title }}{% if r.demo %} · ДЕМО{% endif %}</small></td><td>{{ r.code }}</td><td>{{ r.sheets | length }}</td><td>{{ 'Есть замечания' if r.warnings else 'Прочитаны' }}</td><td><a class="text-action" href="{{ report_url(r.code, r.filename) }}">Открыть</a></td></tr>
+{% if loop.index0 in combined_rows %}<tr><td>Общие данные<small class="muted">{{ r.title }}</small></td><td>{{ r.code }}</td><td></td><td>Все файлы этой формы</td><td><a class="text-action" href="{{ report_url(r.code, combined=True) }}">Открыть</a></td></tr>{% endif %}
+{% else %}<tr><td colspan="5">Загрузите Excel или откройте демонстрационный отчёт.</td></tr>{% endfor %}
 </tbody></table></div>
 <div class="page-actions"><a class="button button--primary" href="{{ url_for('index') }}">Загрузить XLSX</a><form method="post" action="{{ url_for('demo') }}"><button class="button" type="submit">Открыть демо-дашборд →</button></form></div>
 {% endblock %}

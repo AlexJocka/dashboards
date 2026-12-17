@@ -60,12 +60,20 @@ function renderChart(chart) {
 
 function renderReport(report) {
   const {charts = [], tables = [], note = ''} = report.additional ?? {};
+  const template = report.template || report.filename;
   $('demo-tag').hidden = !report.demo;
   $('other-report-note').textContent = note;
   $('other-report-note').hidden = !note;
   $('warnings').replaceChildren(...report.warnings.map(value => element('p', value, 'notice')));
   $('other-report-charts').replaceChildren(...charts.map(renderChart));
-  DashboardUI.renderDetailTables($('other-report-detail'), tables, {filename: report.filename});
+  DashboardUI.renderDetailTables($('other-report-detail'), tables, {
+    filename: report.filename,
+    template,
+    exportRows: CombineReports.rowsToCopy(tables.flatMap(table => table.sourcesByFile || []), template, report.combineMode),
+    clearRows: report.clearRows || [],
+    combineMode: report.combineMode,
+    downloadName: report.combined ? 'Общие данные.xlsx' : report.filename,
+  });
 }
 
-if (reports.length) DashboardUI.bindReportPicker(reports, renderReport);
+if (reports.length) DashboardUI.bindReportPicker(reports, renderReport, CombineReports.combineAdditional);

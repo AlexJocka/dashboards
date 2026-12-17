@@ -9,6 +9,47 @@ const metrics = [
 ];
 const colors = {headcount: 'personnel-headcount', dismissed: 'personnel-dismissed', hired: 'personnel-hired'};
 
+function personnelReasonItems(value) {
+  return String(value || '').split(/[,;\n]+/)
+    .map(part => part.replace(/\s+/g, ' ').trim().replace(/^[\s.]+|[\s.]+$/g, ''))
+    .filter(Boolean);
+}
+
+function personnelAggregate(records) {
+  const reasonCounts = new Map();
+  records.forEach((record, index) => {
+    const hasSubcategories = !record.subcategory && records[index + 1]?.subcategory;
+    if (!record.total && !hasSubcategories && (record.dismissed || 0) > 0) {
+      for (const reason of personnelReasonItems(record.reasons)) {
+        reasonCounts.set(reason, (reasonCounts.get(reason) || 0) + 1);
+      }
+    }
+  });
+  const totals = Object.fromEntries(metrics.map(([key]) => {
+    const values = records.filter(record => record.total && typeof record[key] === 'number').map(record => record[key]);
+    return [key, values.length ? values.reduce((total, value) => total + value, 0) : null];
+  }));
+  const reason_frequencies = [...reasonCounts].sort((left, right) =>
+    right[1] - left[1] || left[0].localeCompare(right[0], 'ru')).map(([reason, count]) => ({reason, count}));
+  return {records, totals, reason_frequencies};
+}
+
+function combinePersonnel(reports, state) {
+  const items = reports.flatMap(report => (report.personnel?.records || []).map(row => ({
+    filename: report.filename, row, sources: row.sources || [],
+  })));
+  const records = CombineReports.bindSources(CombineReports.mergeRecords(items, {
+    ...state,
+    key: row => CombineReports.normalize(row.role),
+    label: (row, filenames) => ({...row, role: `${row.role} (${filenames.join(', ')})`}),
+  }));
+  return {
+    ...CombineReports.shell(reports),
+    ...CombineReports.exportMeta(reports, state),
+    personnel: personnelAggregate(records),
+  };
+}
+
 function renderReport(report) {
   $('demo-tag').hidden = !report.demo;
   $('warnings').replaceChildren();
@@ -47,9 +88,16 @@ function renderReport(report) {
     rows: data.records.map(row => [row.role, ...metrics.map(([key]) => row[key]), row.reasons || null]),
     rowClasses: data.records.map(row => row.total ? 'personnel-total' : row.subcategory ? 'personnel-subcategory' : ''),
   }] : [];
+  const template = report.template || report.filename;
   DashboardUI.renderDetailTables($('personnel-detail'), tables, {
-    filename: report.filename, note: 'Подкатегории показаны отдельно от итогов по основным категориям.',
+    filename: report.filename,
+    template,
+    exportRows: CombineReports.rowsToCopy(data.records.map(row => row._sourcesByFile), template, report.combineMode),
+    clearRows: report.clearRows || [],
+    combineMode: report.combineMode,
+    downloadName: report.combined ? 'Общие данные.xlsx' : report.filename,
+    note: 'Подкатегории показаны отдельно от итогов по основным категориям.',
   });
 }
 
-if (reports.length) DashboardUI.bindReportPicker(reports, renderReport);
+if (reports.length) DashboardUI.bindReportPicker(reports, renderReport, combinePersonnel);

@@ -5,15 +5,59 @@ const DashboardUI = (() => {
   const fmt = value => value === null ? '-' : formatter.format(value);
   const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-  function bindReportPicker(reports, render) {
+  function bindReportPicker(reports, render, combine) {
     const select = document.getElementById('report-select');
+    const controls = document.getElementById('combine-controls');
+    const priority = document.getElementById('combine-priority');
     const url = new URL(window.location.href);
-    const requested = url.searchParams.get('file');
-    const index = reports.findIndex(report => report.filename === requested);
-    if (index >= 0) select.value = String(index);
-    const show = () => render(reports[Number(select.value)]);
+    const canCombine = reports.length > 1 && typeof combine === 'function';
+    if (canCombine) {
+      select.add(new Option('Общие данные', 'combined'));
+      if (priority && !priority.dataset.ready) {
+        priority.dataset.ready = '1';
+        reports.forEach((report, index) => {
+          const label = document.createElement('label');
+          const input = document.createElement('input');
+          input.type = 'radio';
+          input.name = 'combine-priority';
+          input.value = String(index);
+          input.checked = index === reports.length - 1;
+          label.append(input, document.createTextNode(report.filename));
+          priority.append(label);
+        });
+        controls.addEventListener('change', () => {
+          priority.hidden = controls.querySelector('input[name="combine-mode"]:checked').value !== 'newest';
+          show();
+        });
+      }
+    }
+    if (canCombine && url.searchParams.get('combined') === '1') {
+      select.value = 'combined';
+    } else {
+      const index = reports.findIndex(report => report.filename === url.searchParams.get('file'));
+      if (index >= 0) select.value = String(index);
+    }
+    const show = () => {
+      const combined = canCombine && select.value === 'combined';
+      if (controls) controls.hidden = !combined;
+      if (!combined) {
+        render(reports[Number(select.value)]);
+        return;
+      }
+      const mode = controls?.querySelector('input[name="combine-mode"]:checked')?.value || 'newest';
+      if (priority) priority.hidden = mode !== 'newest';
+      const selected = Number(controls?.querySelector('input[name="combine-priority"]:checked')?.value);
+      const priorityName = reports[selected]?.filename || reports[reports.length - 1].filename;
+      render(combine(reports, {mode, priority: priorityName}));
+    };
     select.addEventListener('change', () => {
-      url.searchParams.set('file', reports[Number(select.value)].filename);
+      if (select.value === 'combined') {
+        url.searchParams.delete('file');
+        url.searchParams.set('combined', '1');
+      } else {
+        url.searchParams.delete('combined');
+        url.searchParams.set('file', reports[Number(select.value)].filename);
+      }
       window.history.replaceState(null, '', url);
       show();
     });
@@ -143,22 +187,8 @@ const DashboardUI = (() => {
     }, {multiple, reset: container.querySelector('.column-reset')});
   }
 
-  function saveTableCsv(filename, columns, rows) {
-    const cell = value => {
-      const content = typeof value === 'string' && /^[\s\u0000-\u001f]*[=+@-]/u.test(value) ? "'" + value : String(value ?? '');
-      return '"' + content.replaceAll('"', '""') + '"';
-    };
-    const csv = [columns, ...rows].map(row => row.map(cell).join(';')).join('\r\n');
-    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], {type: 'text/csv;charset=utf-8'}));
-    const download = document.createElement('a');
-    download.href = url;
-    download.download = filename.replace(/[<>:"/\\|?*]/g, '_') + '.csv';
-    download.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  function renderDetailTables(container, tables, {filename, note = ''} = {}) {
-    const stem = filename.replace(/\.xlsx$/i, '');
+  function renderDetailTables(container, tables, {filename, note = '', template = filename, exportRows = [], downloadName = filename, clearRows = [], combineMode = 'newest'} = {}) {
+    const workbookName = downloadName.endsWith('.xlsx') ? downloadName : `${downloadName}.xlsx`;
     const perPage = 50;
     container.innerHTML = `<section class="panel report-detail">
       <div class="panel-heading"><div><h2>Детализация отчёта</h2>${note ? `<p>${escapeHtml(note)}</p>` : ''}</div></div>
@@ -173,7 +203,7 @@ const DashboardUI = (() => {
         <div class="report-detail-controls">
           <label><span class="visually-hidden">Поиск: ${escapeHtml(table.title)}</span><input type="search" class="search-input" placeholder="Поиск по таблице"></label>
           <span class="detail-count muted" aria-live="polite"></span>
-          <button type="button" class="button detail-download">Скачать CSV</button>
+          <button type="button" class="button detail-download">Скачать Excel</button>
         </div>
         <div class="table-scroll" tabindex="0" role="region" aria-label="${escapeHtml(table.title)}">
           <table class="data-table" style="--detail-width:${table.columns.length * 106}px">
@@ -226,8 +256,8 @@ const DashboardUI = (() => {
       previous.addEventListener('click', () => { page--; draw(); });
       next.addEventListener('click', () => { page++; draw(); });
       download.addEventListener('click', () => {
-        const name = tables.length > 1 ? stem + ' — ' + table.title : stem;
-        saveTableCsv(name, table.columns, matches.map(row => row.values));
+        const layout = combineMode === 'duplicates' || combineMode === 'unique' ? 'replace' : 'append';
+        CombineReports.downloadWorkbook(template, exportRows, workbookName, {layout, clear: clearRows});
       });
       draw();
     }
@@ -235,3 +265,4 @@ const DashboardUI = (() => {
 
   return {bindChartPoints, bindReportPicker, renderColumns, renderDetailTables};
 })();
+globalThis.DashboardUI = DashboardUI;

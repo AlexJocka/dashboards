@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}{{ profile.title }} · ОДК{% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='combine-reports.js') }}" defer></script>
 <script src="{{ url_for('static', filename='dashboard-ui.js') }}" defer></script>
 <script src="{{ url_for('static', filename='other_reports.js') }}" defer></script>
 {% endblock %}

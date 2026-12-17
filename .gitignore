@@ -1,4 +1,8 @@
+.idea/
 .venv/
 __pycache__/
 .pytest_cache/
 *.pyc
+dist/
+build/
+examples/

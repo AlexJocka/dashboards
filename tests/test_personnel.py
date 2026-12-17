@@ -67,3 +67,20 @@ class PersonnelTests(unittest.TestCase):
         self.assertIn("Причины увольнения".encode(), page)
         self.assertIn("personnel-reason-chart".encode(), page)
         self.assertNotIn(PERSONNEL_FILE.name.encode(), other_dashboard)
+
+    def test_summary_links_combined_view_for_repeated_form(self):
+        content = sample_personnel_workbook()
+        client = app.test_client()
+        response = client.post("/", data={"files": [
+            (BytesIO(content), "one.xlsx"),
+            (BytesIO(content), "two.xlsx"),
+        ]})
+
+        self.assertEqual(response.location, "/personnel")
+        page = client.get("/personnel").data
+        self.assertIn(b'id="combine-controls"', page)
+        self.assertIn(b"combine-reports.js", page)
+        summary = client.get("/summary").data
+        self.assertIn("Общие данные".encode(), summary)
+        self.assertIn(b"/personnel?combined=1", summary)
+        self.assertNotIn(b"combined=1", client.get("/").data)

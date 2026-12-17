@@ -37,7 +37,8 @@ def student_report(workbook):
         if header is None:
             continue
         found = True
-        for row in sheet.iter_rows(min_row=header + 1, max_col=19, values_only=True):
+        for offset, row in enumerate(sheet.iter_rows(min_row=header + 1, max_col=19, values_only=True)):
+            excel_row = header + 1 + offset
             names = [normalize(v) for v in row]
             if any(v.startswith("справочно") for v in names):
                 break
@@ -47,6 +48,7 @@ def student_report(workbook):
             metrics = {key: _student_number(value) for key, value in zip(numeric_keys, row[9:19])}
             missing += sum(value is None and raw not in (None, "") for value, raw in zip(metrics.values(), row[9:19]))
             records.append({
+                "sources": [{"sheet": sheet.title, "row": excel_row}],
                 "university": str(row[4]).strip(),
                 "year": str(row[2] or "Не указан").strip(),
                 "program": str(row[8] or "Не указана").strip(),
@@ -121,7 +123,7 @@ def analyze_shpm(workbook) -> dict:
             row_number = first_row + offset
             if _norm(sheet.cell(row_number, 3).value) != _norm(program):
                 raise ValueError(f'F01: неизвестная программа в C{row_number}')
-            rec = {'month': month, 'program': program}
+            rec = {'month': month, 'program': program, 'sources': [{'sheet': sheet.title, 'row': row_number}]}
             for metric, column in METRICS.items():
                 rec[metric] = _shpm_number(sheet.cell(row_number, column).value,
                                       f'{sheet.title}!{get_column_letter(column)}{row_number}',

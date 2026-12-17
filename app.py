@@ -1,6 +1,7 @@
 """Локальный черновик обработки Excel-отчётов."""
 
 from functools import lru_cache
+from io import BytesIO
 from zipfile import BadZipFile
 from pathlib import Path
 import os
@@ -11,6 +12,7 @@ from openpyxl.utils.exceptions import InvalidFileException
 
 from additional_reports import CHARTS
 from analyzer import analyze_file
+from workbook_export import build_workbook
 from detector import PROFILES, PROFILE_BY_CODE
 import report_store
 
@@ -30,10 +32,12 @@ MAX_FILES = 20
 MAX_FILE_SIZE = 10 * 1024 * 1024
 
 
-def report_url(code, filename=None):
+def report_url(code, filename=None, combined=False):
     endpoint = REPORT_ENDPOINTS[code]
     values = {"form": code} if endpoint == "other_reports" else {}
-    if filename is not None:
+    if combined:
+        values["combined"] = "1"
+    elif filename is not None:
         values["file"] = filename
     return url_for(endpoint, **values)
 
@@ -61,6 +65,7 @@ def index():
                     if len(content) > MAX_FILE_SIZE:
                         raise ValueError("Файл больше 10 МБ")
                     result = analyze_file(file.filename, content, selected_code)
+                    result["content"] = content
                     results.append(result)
                 except (ValueError, InvalidFileException, BadZipFile, OSError, KeyError):
                     results.append({"filename": file.filename, "error": "Не удалось прочитать файл. Проверьте, что это исправная книга .xlsx."})
@@ -96,8 +101,15 @@ def current_reports():
 def summary():
     reports = current_reports()
     chart_form = request.args.get("chart_form", "")
+    counts = {}
+    last_row = {}
+    for index, report in enumerate(reports):
+        counts[report["code"]] = counts.get(report["code"], 0) + 1
+        last_row[report["code"]] = index
+    combined_rows = {index for code, index in last_row.items() if counts[code] > 1}
     return render_template("summary.html", reports=reports, active="summary", chart_form=chart_form,
-                           warning_count=sum(len(r["warnings"]) for r in reports))
+                           warning_count=sum(len(r["warnings"]) for r in reports),
+                           combined_rows=combined_rows)
 
 
 @app.get("/training")
@@ -203,6 +215,58 @@ def download_training_demo():
 @app.get("/demo/download")
 def download_demo():
     return send_file(DEMO_FILE, as_attachment=True, download_name=DEMO_FILE.name)
+
+
+def stored_workbook(filename):
+    if not session.get("demo_mode"):
+        for result in report_store.get(session.get("report_key")):
+            if result.get("filename") == filename and result.get("content"):
+                return result["content"]
+    for path in (DEMO_FILE, TRAINING_DEMO_FILE, YOUTH_DEMO_FILE, PERSONNEL_FILE, *ADDITIONAL_DEMOS.values()):
+        if path.name == filename and path.is_file():
+            return path.read_bytes()
+    abort(404)
+
+
+@app.post("/export.xlsx")
+def export_xlsx():
+    payload = request.get_json(silent=True) or {}
+    template_name = payload.get("template")
+    rows = payload.get("rows") or []
+    replace = payload.get("layout") == "replace"
+    if not isinstance(template_name, str) or not isinstance(rows, list) or len(rows) > 5000:
+        abort(400)
+    template = stored_workbook(template_name)
+    additions = []
+    for item in rows:
+        if not isinstance(item, dict):
+            continue
+        filename, sheet, row = item.get("filename"), item.get("sheet"), item.get("row")
+        if not isinstance(filename, str) or not isinstance(sheet, str):
+            continue
+        if not replace and filename == template_name:
+            continue
+        if isinstance(row, bool) or not isinstance(row, int) or row < 1 or row > 100000:
+            continue
+        additions.append((stored_workbook(filename), sheet, row))
+    clear = []
+    if replace:
+        for item in payload.get("clear") or []:
+            if not isinstance(item, dict):
+                continue
+            sheet, row = item.get("sheet"), item.get("row")
+            if not isinstance(sheet, str) or isinstance(row, bool) or not isinstance(row, int):
+                continue
+            if row < 1 or row > 100000:
+                continue
+            clear.append((sheet, row))
+        if len(clear) > 5000:
+            abort(400)
+    data = build_workbook(template, additions, replace=replace, clear=clear)
+    return send_file(
+        BytesIO(data), as_attachment=True, download_name=template_name,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
 
 
 @app.errorhandler(413)

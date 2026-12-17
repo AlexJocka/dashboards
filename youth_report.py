@@ -68,7 +68,8 @@ def youth_report(workbook):
         if header is None:
             continue
         found = True
-        for row in sheet.iter_rows(min_row=header + 1, max_col=13, values_only=True):
+        for offset, row in enumerate(sheet.iter_rows(min_row=header + 1, max_col=13, values_only=True)):
+            excel_row = header + 1 + offset
             names = [normalize(v) for v in row]
             if any(v.startswith("справочно") for v in names):
                 break
@@ -91,6 +92,7 @@ def youth_report(workbook):
                 metrics[key] is not None for key in ("budget_actual", "participants_actual")
             )
             records.append({
+                "sources": [{"sheet": sheet.title, "row": excel_row}],
                 "event": event,
                 "planned_date": planned_text,
                 "actual_date": actual_text,

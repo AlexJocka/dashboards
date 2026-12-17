@@ -74,6 +74,10 @@ test('page initializes, filters every view, exports and handles an empty result'
       bindReportPicker: (reports, render) => render(reports[0]),
       renderColumns: (element, groups) => { element.groups = groups; },
     },
+    CombineReports: {
+      rowsToCopy: () => [],
+      downloadWorkbook: (template, copies, filename) => { exported = JSON.stringify({template, copies, filename}); },
+    },
     Intl,
     Blob: class {constructor(parts) { exported = parts.join(''); }},
     URL: {createObjectURL: () => 'blob:example', revokeObjectURL: () => {}},
@@ -91,8 +95,8 @@ test('page initializes, filters every view, exports and handles an empty result'
   assert.equal(elements['row-count'].textContent, 1);
   assert.deepEqual(Array.from(elements['budget-chart'].groups, group => group.name), ['Хакатон']);
   elements['export-csv'].listeners.click();
-  assert.ok(exported.includes('Хакатон'));
-  assert.ok(!exported.includes('Встреча'));
+  assert.equal(JSON.parse(exported).filename, 'example.xlsx');
+  assert.equal(JSON.parse(exported).template, 'example.xlsx');
   elements['event-search'].value = 'Не найдено';
   elements['event-search'].listeners.input();
   assert.equal(elements['row-count'].textContent, 0);

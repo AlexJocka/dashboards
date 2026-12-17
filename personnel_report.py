@@ -64,7 +64,8 @@ def personnel_report(workbook):
 
         found_header = True
         sheet_records = []
-        for row in sheet.iter_rows(min_row=header_row + 1, values_only=True):
+        for offset, row in enumerate(sheet.iter_rows(min_row=header_row + 1, values_only=True)):
+            excel_row = header_row + 1 + offset
             values = list(row)
             label = str(values[0]).strip() if values and values[0] is not None else ""
             normalized_label = normalize(label)
@@ -91,6 +92,7 @@ def personnel_report(workbook):
                 "subcategory": is_subcategory,
                 "total": is_total,
                 "reasons": reasons,
+                "sources": [{"sheet": sheet.title, "row": excel_row}],
                 **metrics,
             })
 

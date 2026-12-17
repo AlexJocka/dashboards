@@ -138,15 +138,29 @@ if (typeof document !== 'undefined') {
       render();
     });
     $('export-csv').addEventListener('click', () => {
-      const url = URL.createObjectURL(new Blob([youthCsv(filtered)], {type: 'text/csv;charset=utf-8'}));
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = current.demo ? 'Молодёжь_ДЕМО.csv' : 'Молодёжь.csv';
-      document.body.append(anchor);
-      anchor.click();
-      anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const template = current.template || current.filename;
+      CombineReports.downloadWorkbook(
+        template,
+        CombineReports.rowsToCopy(current.youth.records.map(row => row._sourcesByFile), template, current.combineMode),
+        current.combined ? 'Общие данные.xlsx' : current.filename,
+        {layout: current.combineMode === 'duplicates' || current.combineMode === 'unique' ? 'replace' : 'append', clear: current.clearRows || []},
+      );
     });
-    DashboardUI.bindReportPicker(reports, loadReport);
+    const combineYouth = (source, state) => {
+      const items = source.flatMap(report => (report.youth?.records || []).map(row => ({
+        filename: report.filename, row, sources: row.sources || [],
+      })));
+      const records = CombineReports.bindSources(CombineReports.mergeRecords(items, {
+        ...state,
+        key: row => [CombineReports.normalize(row.event), row.planned_date || ''].join('\0'),
+        label: (row, filenames) => ({...row, event: `${row.event} (${filenames.join(', ')})`}),
+      }));
+      return {
+        ...CombineReports.shell(source),
+        ...CombineReports.exportMeta(source, state),
+        youth: {records},
+      };
+    };
+    DashboardUI.bindReportPicker(reports, loadReport, combineYouth);
   }
 }
